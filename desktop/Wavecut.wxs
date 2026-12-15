@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="EA47072D-24CD-4672-A36C-F3F2CA79F741" Name="Wavecut Audio Editor" Language="1033"
+           Version="1.2.2" Manufacturer="Wavecut" UpgradeCode="B0D53B91-AE11-49F0-A14B-27A6B48C4CD5">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Wavecut is installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
+    <Icon Id="Wavecut.ico" SourceFile="desktop\Wavecut.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="Wavecut.ico"/>
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="UserPrograms" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="Wavecut">
+            <Component Id="Application" Guid="CAFCB9BA-A670-4B6C-B502-7FDBE56ACABC" Win64="yes">
+              <RegistryValue Root="HKCU" Key="Software\Wavecut" Name="InstallDirectory" Value="[INSTALLDIR]" Type="string" KeyPath="yes" />
+              <RegistryValue Root="HKCU" Key="Software\Wavecut" Name="UpdateOrigin" Value="[OriginalDatabase]" Type="string" />
+              <File Id="WavecutExe" Source="dist\Wavecut\Wavecut.exe" />
+              <Shortcut Id="StartMenuLink" Directory="ProgramMenuFolder" Name="Wavecut" Target="[#WavecutExe]" Icon="Wavecut.ico" WorkingDirectory="INSTALLDIR" />
+              <Shortcut Id="DesktopLink" Directory="DesktopFolder" Name="Wavecut" Target="[#WavecutExe]" Icon="Wavecut.ico" WorkingDirectory="INSTALLDIR" />
+              <RemoveFolder Id="AppFolder" On="uninstall"/>
+              <!-- ROOTFILES -->
+            </Component>
+            <Directory Id="Assets" Name="app">
+              <Component Id="Interface" Guid="22CFADC2-5E8C-45F0-A371-BF7384904A5D" Win64="yes">
+                <RegistryValue Root="HKCU" Key="Software\Wavecut" Name="Interface" Value="[ProductVersion]" Type="string" KeyPath="yes" />
+                <RemoveFolder Id="AssetFolder" On="uninstall"/>
+                <!-- ASSETS -->
+              </Component>
+            </Directory>
+            <Directory Id="Licenses" Name="licenses">
+              <Component Id="Notices" Guid="CE0705BC-C3DC-4176-B0E7-AC92605AAC15" Win64="yes">
+                <RegistryValue Root="HKCU" Key="Software\Wavecut" Name="Notices" Value="[ProductVersion]" Type="string" KeyPath="yes" />
+                <RemoveFolder Id="NoticesFolder" On="uninstall"/>
+                <!-- LICENSES -->
+              </Component>
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder"/>
+      <Directory Id="DesktopFolder"/>
+    </Directory>
+    <Feature Id="Complete" Title="Wavecut" Level="1">
+      <ComponentRef Id="Application"/><ComponentRef Id="Interface"/><ComponentRef Id="Notices"/>
+    </Feature>
+    <UI>
+      <UIRef Id="WixUI_InstallDir"/>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="10">NOT Installed</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="10">1</Publish>
+    </UI>
+  </Product>
+</Wix>

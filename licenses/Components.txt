@@ -1,0 +1,26 @@
+Wavecut third-party components
+
+Xiph RNNoise, bundled native Windows x64 DLL and built-in model supplied
+by the pyrnnoise 0.4.6 wheel. No Python runtime or online service is used.
+https://github.com/xiph/rnnoise
+https://pypi.org/project/pyrnnoise/0.4.6/
+See RNNoise.txt for Xiph's BSD license and pyrnnoise.txt for the package license.
+
+Microsoft.Web.WebView2 SDK 1.0.3405.78
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3405.78
+See WebView2-LICENSE.txt and WebView2-NOTICE.txt.
+
+Lucide 1.8.0 icons (ISC and MIT), see Lucide.txt.
+https://lucide.dev/
+
+FFmpeg 7.1 essentials x86-64, unmodified external executable from
+imageio-ffmpeg 0.6.0 for Windows, built by gyan.dev.
+Copyright 2000-2024 the FFmpeg developers and contributors.
+Distributed under the GNU General Public License version 3 or later.
+No warranty. See GPL-3.0.txt and FFmpeg-build.txt.
+https://www.gyan.dev/ffmpeg/builds/
+https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz
+https://pypi.org/project/imageio-ffmpeg/0.6.0/
+The imageio-ffmpeg wrapper package notice is included in imageio-ffmpeg.txt.
+
+This project is a local build. Before redistributing a build, review all third-party terms and arrange access to the complete corresponding source of the actual FFmpeg build and dependencies. The upstream FFmpeg archive alone does not contain all bundled dependencies.
