@@ -1,0 +1,59 @@
+name: Wavecut 1.2.2 Windows baseline
+on:
+  push:
+    branches: [development/v1.3.0]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    if: github.repository == 'nimolweb/Audioeditor' && github.ref == 'refs/heads/development/v1.3.0'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Checkout full branch history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify original source on all three branches
+        run: |
+          python ci/verify-baseline.py source
+          if ($LASTEXITCODE) { throw 'Source integrity failed' }
+          Get-ChildItem app,tests -Filter *.js -File | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE) { throw "JavaScript syntax failed: $_" }
+          }
+      - name: Restore original pinned dependencies
+        run: |
+          .\restore.ps1
+          python ci/verify-baseline.py dependencies
+          if ($LASTEXITCODE) { throw 'Dependency payload integrity failed' }
+      - name: Build original Windows packages
+        run: .\build.ps1
+      - name: Audio engine tests
+        run: |
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $compiler /nologo /optimize+ /platform:x64 /out:work\AudioTests.exe /reference:System.Web.Extensions.dll desktop\Engine.cs desktop\VoiceCleaner.cs tests\AudioTests.cs
+          if ($LASTEXITCODE) { throw 'Audio tests compilation failed' }
+          & .\work\AudioTests.exe
+          if ($LASTEXITCODE) { throw 'Audio tests failed' }
+      - name: RNNoise tests
+        run: .\tests\voice.ps1
+      - name: Update tests
+        run: .\tests\updates.ps1
+      - name: WebView2 desktop UI tests
+        run: .\tests\check.ps1
+      - name: MSI and portable package verification
+        run: .\tests\packages.ps1
+      - name: Record unpublished package checksums
+        run: |
+          $files = 'dist\Wavecut-Setup-x64.msi','dist\Wavecut-Portable-x64.zip','dist\wavecut-update.json'
+          Get-FileHash -LiteralPath $files -Algorithm SHA256 | Format-Table -AutoSize
+          # No artifacts, release creation, installation or deployment.
