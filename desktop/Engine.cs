@@ -371,6 +371,8 @@ public sealed partial class Engine : IDisposable {
                 if(index<0 || !new[]{22050,32000,44100,48000,96000}.Contains(r.rate) || (r.channels!=1 && r.channels!=2)) throw new InvalidDataException();
                 string codec=new[]{"pcm_s16le","pcm_s24le","libmp3lame","flac","aac","libvorbis","libopus"}[index];
                 string settings=" -c:a "+codec+" -ac "+r.channels+" -ar "+(index==6?48000:r.rate);
+                // LAME requires bounded encoder input; keep float32 in the editor and use integer PCM only for MP3 export.
+                if(index==2)settings+=" -sample_fmt s32p";
                 if(index==5)settings+=" -q:a "+N(Math.Max(1,Math.Min(10,(r.bitrate-64)/32.0)));
                 else if(index==2||index==4||index==6)settings+=" -b:a "+Math.Max(32,Math.Min(r.bitrate,320))+"k";
                 if(r.tags!=null)foreach(var t in r.tags)if(TagNames.Contains(t.Key)&&!string.IsNullOrWhiteSpace(t.Value))settings+=" -metadata "+Q(t.Key+"="+t.Value.Substring(0,Math.Min(t.Value.Length,1024)));

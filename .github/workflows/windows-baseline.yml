@@ -35,9 +35,11 @@ jobs:
           .\restore.ps1
           python ci/verify-baseline.py dependencies
           if ($LASTEXITCODE) { throw 'Dependency payload integrity failed' }
-      - name: Build original Windows packages
+      - name: Build Windows baseline with reviewed MP3 fix
+        id: build
         run: .\build.ps1
       - name: Audio engine tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           & $compiler /nologo /optimize+ /platform:x64 /out:work\AudioTests.exe /reference:System.Web.Extensions.dll desktop\Engine.cs desktop\VoiceCleaner.cs tests\AudioTests.cs
@@ -45,15 +47,23 @@ jobs:
           & .\work\AudioTests.exe
           if ($LASTEXITCODE) { throw 'Audio tests failed' }
       - name: RNNoise tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\tests\voice.ps1
       - name: Update tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\tests\updates.ps1
       - name: WebView2 desktop UI tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\tests\check.ps1
       - name: MSI and portable package verification
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\tests\packages.ps1
       - name: Record unpublished package checksums
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           $files = 'dist\Wavecut-Setup-x64.msi','dist\Wavecut-Portable-x64.zip','dist\wavecut-update.json'
-          Get-FileHash -LiteralPath $files -Algorithm SHA256 | Format-Table -AutoSize
+          $release = Get-Content -LiteralPath 'dist\wavecut-update.json' -Raw | ConvertFrom-Json
+          $hashes = Get-FileHash -LiteralPath $files -Algorithm SHA256
+          if ($hashes[0].Hash -ne $release.installerSha256 -or $hashes[1].Hash -ne $release.portableSha256) { throw 'Package checksum mismatch' }
+          $hashes | ForEach-Object { Write-Output ("SHA256 {0}  {1}" -f $_.Hash, (Split-Path -Leaf $_.Path)) }
           # No artifacts, release creation, installation or deployment.
