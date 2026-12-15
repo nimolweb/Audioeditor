@@ -1,0 +1,4 @@
+d0d496ab5343db65456b2118ad173992d28567236139e0878d48d76da4608adf  Wavecut-Source.zip
+a60f6217905ea83477068af75e93cd8584ffb706d43a7db8b24ffbacd409fd7e  Wavecut-Portable-x64.zip
+11e952c097048edcdfea3faf4ecc341203640c63ced98dfe5925aec00e85cacc  Wavecut-Setup-x64.msi
+c9770b0ab3a110d74544e064aac6a0d5900c76d2dd4bd3e6ea50c0e1f5a6a79f  wavecut-update.json
