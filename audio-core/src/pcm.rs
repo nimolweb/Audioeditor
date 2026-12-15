@@ -1,6 +1,9 @@
 use crate::{pcm_byte_range, FRAME_BYTES, SAMPLE_RATE};
 use std::collections::BTreeMap;
-use std::io::Write;
+use std::io::{Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::disk::{DiskFile, DiskRoot};
 
 pub const PEAK_BLOCK: usize = 256;
 pub const MAX_PEAK_WIDTH: usize = 10_000;
@@ -20,11 +23,60 @@ pub struct ClipId(u64);
 pub struct Part { pub id: ClipId, pub start: u64, pub length: u64 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AudioError { Range, Overflow, MissingClip, Limit, InvalidPcm, NonFinite, Empty, Allocation, Session, Io }
+pub enum AudioError { Range, Overflow, MissingClip, Limit, InvalidPcm, NonFinite, Empty, Allocation, Session, Io, Cancelled }
 pub type AudioResult<T> = Result<T, AudioError>;
 
-struct Clip { frames: Vec<Frame>, peaks: Vec<Peak> }
-pub struct PcmStore { clips: BTreeMap<ClipId, Clip>, next: u64, used: u64, quota: u64 }
+/// Cooperative cancellation; a host may set this from another thread.
+#[derive(Default)]
+pub struct CancelToken(AtomicBool);
+impl CancelToken {
+    pub fn cancel(&self) { self.0.store(true, Ordering::Relaxed); }
+    pub fn check(&self) -> AudioResult<()> {
+        if self.0.load(Ordering::Relaxed) { Err(AudioError::Cancelled) } else { Ok(()) }
+    }
+}
+enum Data {
+    Memory(Vec<u8>),
+    #[cfg(not(target_arch = "wasm32"))]
+    Disk(DiskFile),
+}
+impl Data {
+    fn read(&self, offset:u64, out:&mut [u8])->AudioResult<()> {
+        match self {
+            Self::Memory(bytes)=>{
+                let i=usize::try_from(offset).map_err(|_|AudioError::Range)?;
+                let end=i.checked_add(out.len()).ok_or(AudioError::Overflow)?;
+                out.copy_from_slice(bytes.get(i..end).ok_or(AudioError::Range)?);
+                Ok(())
+            },
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Disk(file)=>file.read_at(offset,out),
+        }
+    }
+    fn append(&mut self, bytes:&[u8])->AudioResult<()> {
+        match self {
+            Self::Memory(out)=>{out.extend_from_slice(bytes);Ok(())},
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Disk(file)=>file.append(bytes),
+        }
+    }
+}
+struct Clip { data: Data, length: u64, peaks: Vec<Peak> }
+pub struct PcmStore {
+    // Drop clips before the scratch directory.
+    clips: BTreeMap<ClipId, Clip>, next: u64, used: u64, quota: u64,
+    #[cfg(not(target_arch = "wasm32"))]
+    disk: Option<DiskRoot>,
+}
+fn decode_frame(b:&[u8])->Frame {
+    [f32::from_le_bytes(b[..4].try_into().unwrap()),f32::from_le_bytes(b[4..8].try_into().unwrap())]
+}
+fn checked_frame(b:&[u8])->AudioResult<Frame> {
+    let frame=decode_frame(b);
+    if frame.iter().any(|v|!v.is_finite()) {return Err(AudioError::NonFinite);}
+    Ok(frame)
+}
+const CHUNK_BYTES: usize=64*1024;
 
 fn allocated<T>(n: usize) -> AudioResult<Vec<T>> {
     let mut v = Vec::new();
@@ -48,7 +100,16 @@ fn merge(p: &mut Peak, other: Peak) {
 impl PcmStore {
     pub fn new(quota_frames: u64) -> AudioResult<Self> {
         if quota_frames == 0 || quota_frames > MAX_STORE_FRAMES { return Err(AudioError::Limit); }
-        Ok(Self { clips: BTreeMap::new(), next: 1, used: 0, quota: quota_frames })
+        Ok(Self { clips: BTreeMap::new(), next: 1, used: 0, quota: quota_frames,
+            #[cfg(not(target_arch = "wasm32"))]
+            disk: None,
+        })
+    }
+    /// The native host must grant a trusted, private parent directory.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new_disk(parent:&std::path::Path, quota_frames:u64)->AudioResult<Self> {
+        if quota_frames==0 || quota_frames>crate::disk::MAX_DISK_FRAMES {return Err(AudioError::Limit);}
+        Ok(Self{clips:BTreeMap::new(),next:1,used:0,quota:quota_frames,disk:Some(DiskRoot::new(parent)?)})
     }
     pub fn used_frames(&self) -> u64 { self.used }
     fn check_insert(&self, n: u64) -> AudioResult<()> {
@@ -58,39 +119,56 @@ impl PcmStore {
         Ok(())
     }
     pub fn insert_pcm_le(&mut self, bytes: &[u8]) -> AudioResult<Part> {
-        if bytes.len() % FRAME_BYTES as usize != 0 { return Err(AudioError::InvalidPcm); }
-        let n = bytes.len()/8;
-        self.check_insert(n as u64)?;
-        let mut frames = allocated(n)?;
-        for b in bytes.chunks_exact(8) {
-            let l = f32::from_le_bytes(b[..4].try_into().unwrap());
-            let r = f32::from_le_bytes(b[4..].try_into().unwrap());
-            if !l.is_finite() || !r.is_finite() { return Err(AudioError::NonFinite); }
-            frames.push([l,r]);
+        self.insert_pcm_reader(bytes,bytes.len() as u64,&CancelToken::default())
+    }
+    /// Consume exactly byte_len bytes. A short read, cancellation or invalid sample
+    /// leaves no registered clip and releases any staged file.
+    pub fn insert_pcm_reader(&mut self,mut input:impl Read,byte_len:u64,ct:&CancelToken)->AudioResult<Part> {
+        ct.check()?;
+        if byte_len%FRAME_BYTES!=0 {return Err(AudioError::InvalidPcm);}
+        let n=byte_len/FRAME_BYTES;
+        self.check_insert(n)?;
+        let count=usize::try_from((n+PEAK_BLOCK as u64-1)/PEAK_BLOCK as u64).map_err(|_|AudioError::Limit)?;
+        let mut peaks=allocated(count)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let mut data=if let Some(root)=&self.disk {
+            Data::Disk(root.create(self.next)?)
+        } else {Data::Memory(allocated(usize::try_from(byte_len).map_err(|_|AudioError::Limit)?)?)};
+        #[cfg(target_arch = "wasm32")]
+        let mut data=Data::Memory(allocated(usize::try_from(byte_len).map_err(|_|AudioError::Limit)?)?);
+        let mut buf=[0u8;CHUNK_BYTES];
+        let mut left=byte_len;
+        // Chunk length is a multiple of the 256-frame peak block size.
+        while left>0 {
+            ct.check()?;
+            let len=left.min(CHUNK_BYTES as u64) as usize;
+            input.read_exact(&mut buf[..len]).map_err(|_|AudioError::Io)?;
+            for block in buf[..len].chunks(PEAK_BLOCK*8) {
+                let mut p=[0.0;4];
+                for b in block.chunks_exact(8) {expand(&mut p,checked_frame(b)?);}
+                peaks.push(p);
+            }
+            data.append(&buf[..len])?;
+            left-=len as u64;
         }
-        let mut peaks = allocated((n+PEAK_BLOCK-1)/PEAK_BLOCK)?;
-        for block in frames.chunks(PEAK_BLOCK) {
-            let mut p = [0.0;4];
-            for &frame in block { expand(&mut p,frame); }
-            peaks.push(p);
-        }
-        let id = ClipId(self.next);
-        self.next += 1; self.used += n as u64;
-        self.clips.insert(id,Clip { frames, peaks });
-        Ok(Part { id, start: 0, length: n as u64 })
+        ct.check()?;
+        let id=ClipId(self.next);
+        self.next+=1;self.used+=n;
+        self.clips.insert(id,Clip{data,length:n,peaks});
+        Ok(Part{id,start:0,length:n})
     }
     pub fn release_except(&mut self, keep: &[ClipId]) -> AudioResult<()> {
         if keep.len() > MAX_PARTS { return Err(AudioError::Limit); }
         let mut ids = allocated(keep.len())?;
         ids.extend_from_slice(keep); ids.sort_unstable();
         self.clips.retain(|id,_| ids.binary_search(id).is_ok());
-        self.used = self.clips.values().map(|c| c.frames.len() as u64).sum();
+        self.used = self.clips.values().map(|c| c.length).sum();
         Ok(())
     }
-    fn checked(&self, p: Part) -> AudioResult<(&Clip, std::ops::Range<usize>)> {
+    fn checked(&self, p: Part) -> AudioResult<(&Clip, std::ops::Range<u64>)> {
         let clip = self.clips.get(&p.id).ok_or(AudioError::MissingClip)?;
-        let r = pcm_byte_range(clip.frames.len() as u64,p.start,p.length).map_err(|_| AudioError::Range)?;
-        Ok((clip,(r.start/8) as usize..(r.end/8) as usize))
+        let r = pcm_byte_range(clip.length,p.start,p.length).map_err(|_| AudioError::Range)?;
+        Ok((clip,r.start/8..r.end/8))
     }
     pub fn length(&self, parts: &[Part]) -> AudioResult<u64> {
         if parts.len() > MAX_PARTS { return Err(AudioError::Limit); }
@@ -139,24 +217,32 @@ impl PcmStore {
     }
     /// Stream little-endian PCM to a host-provided writer; no raw filesystem paths.
     /// Validate all parts before writing anything.
-    pub fn write_pcm(&self, parts: &[Part], mut out: impl Write) -> AudioResult<()> {
-        self.length(parts)?;
-        let mut buf=[0u8;8192];
+    pub fn write_pcm(&self, parts:&[Part], out:impl Write)->AudioResult<()> {
+        self.write_pcm_cancel(parts,out,&CancelToken::default())
+    }
+    pub fn write_pcm_cancel(&self,parts:&[Part],mut out:impl Write,ct:&CancelToken)->AudioResult<()> {
+        self.length(parts)?;ct.check()?;
+        let mut buf=[0u8;CHUNK_BYTES];
         for &p in parts {
             let (clip,r)=self.checked(p)?;
-            for chunk in clip.frames[r].chunks(1024) {
-                for (i,frame) in chunk.iter().enumerate() {
-                    buf[i*8..i*8+4].copy_from_slice(&frame[0].to_le_bytes());
-                    buf[i*8+4..i*8+8].copy_from_slice(&frame[1].to_le_bytes());
-                }
-                out.write_all(&buf[..chunk.len()*8]).map_err(|_| AudioError::Io)?;
+            let mut offset=r.start*8;let end=r.end*8;
+            while offset<end {
+                ct.check()?;
+                let n=(end-offset).min(CHUNK_BYTES as u64) as usize;
+                clip.data.read(offset,&mut buf[..n])?;
+                out.write_all(&buf[..n]).map_err(|_|AudioError::Io)?;
+                offset+=n as u64;
             }
         }
-        Ok(())
+        ct.check()
     }
     /// Matches Windows zero-initialized Lmin/Lmax/Rmin/Rmax buckets, including
     /// cached full-block extrema for coarse display of partial source ranges.
-    pub fn peaks(&self, parts: &[Part], width: i32) -> AudioResult<Vec<Peak>> {
+    pub fn peaks(&self, parts:&[Part],width:i32)->AudioResult<Vec<Peak>> {
+        self.peaks_cancel(parts,width,&CancelToken::default())
+    }
+    pub fn peaks_cancel(&self, parts:&[Part],width:i32,ct:&CancelToken)->AudioResult<Vec<Peak>> {
+        ct.check()?;
         let n=self.length(parts)?;
         let w=width.clamp(1,MAX_PEAK_WIDTH as i32) as usize;
         let mut out=allocated(w)?; out.resize(w,[0.0;4]);
@@ -164,22 +250,33 @@ impl PcmStore {
         let detail=n < w as u64 * PEAK_BLOCK as u64 * 2;
         let mut offset=0u64;
         let bucket=|i:u64| ((u128::from(i)*w as u128)/u128::from(n)) as usize;
+        let mut buf=[0u8;CHUNK_BYTES];
         for &p in parts {
+            ct.check()?;
             let (clip,r)=self.checked(p)?;
             if detail {
-                for (j,&frame) in clip.frames[r].iter().enumerate() {
-                    expand(&mut out[bucket(offset+j as u64)],frame);
+                let mut i=r.start;
+                while i<r.end {
+                    ct.check()?;
+                    let count=(r.end-i).min((CHUNK_BYTES/8) as u64) as usize;
+                    clip.data.read(i*8,&mut buf[..count*8])?;
+                    for (j,b) in buf[..count*8].chunks_exact(8).enumerate() {
+                        expand(&mut out[bucket(offset+i-r.start+j as u64)],decode_frame(b));
+                    }
+                    i+=count as u64;
                 }
             } else {
                 let mut i=r.start;
                 while i<r.end {
-                    let block=i/PEAK_BLOCK;
-                    merge(&mut out[bucket(offset+(i-r.start) as u64)],clip.peaks[block]);
-                    i=(block+1)*PEAK_BLOCK;
+                    ct.check()?;
+                    let block=i/PEAK_BLOCK as u64;
+                    merge(&mut out[bucket(offset+i-r.start)],clip.peaks[block as usize]);
+                    i=(block+1)*PEAK_BLOCK as u64;
                 }
             }
             offset+=p.length;
         }
+        ct.check()?;
         Ok(out)
     }
 }

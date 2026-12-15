@@ -3,6 +3,12 @@
 use std::ops::Range;
 mod pcm;
 mod session;
+mod metadata;
+#[cfg(not(target_arch = "wasm32"))]
+mod disk;
+pub use metadata::*;
+#[cfg(not(target_arch = "wasm32"))]
+pub use disk::MAX_DISK_FRAMES;
 pub use pcm::*;
 pub use session::*;
 

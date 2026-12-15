@@ -1,7 +1,8 @@
 //! WCV1 framing and lossless PCM transport. Metadata is inert, opaque UTF-8.
 //! Hosts must parse/validate JSON with a reviewed parser before exposing tags or positions.
 use crate::{AudioError,AudioResult,Part,PcmStore,FRAME_BYTES,SESSION_MAGIC,MAX_STORE_FRAMES};
-use std::io::Write;
+use std::io::{Read,Write};
+use crate::{CancelToken,SessionMetadata,MAX_TIMELINE_FRAMES};
 pub const MAX_HEADER_BYTES: usize=1_048_576;
 
 #[derive(Debug)]
@@ -43,5 +44,34 @@ impl PcmStore {
         output.write_all(&(header.len() as u32).to_le_bytes()).map_err(|_|AudioError::Io)?;
         output.write_all(header.as_bytes()).map_err(|_|AudioError::Io)?;
         self.write_pcm(parts,output)
+    }
+}
+
+// Typed production-facing path. The older opaque framing API remains for
+// byte-for-byte legacy fixture inspection only.
+impl PcmStore {
+    pub fn import_typed_session(&mut self,mut input:impl Read,total_bytes:u64,ct:&CancelToken)->AudioResult<(SessionMetadata,Part)>{
+        ct.check()?;
+        let mut prefix=[0u8;8];
+        input.read_exact(&mut prefix).map_err(|_|AudioError::Session)?;
+        if prefix[..4]!=SESSION_MAGIC{return Err(AudioError::Session);}
+        let n=u32::from_le_bytes(prefix[4..].try_into().unwrap()) as usize;
+        if n<2||n>MAX_HEADER_BYTES{return Err(AudioError::Session);}
+        let payload=total_bytes.checked_sub(8+n as u64).ok_or(AudioError::Session)?;
+        if payload==0||payload%FRAME_BYTES!=0||payload/FRAME_BYTES>MAX_TIMELINE_FRAMES{return Err(AudioError::Session);}
+        let mut header=Vec::new();header.try_reserve_exact(n).map_err(|_|AudioError::Allocation)?;header.resize(n,0);
+        input.read_exact(&mut header).map_err(|_|AudioError::Session)?;
+        let meta=SessionMetadata::parse(header_text(&header)?,payload/FRAME_BYTES)?;
+        let part=self.insert_pcm_reader(input,payload,ct)?;
+        Ok((meta,part))
+    }
+    pub fn write_typed_session(&self,meta:&SessionMetadata,parts:&[Part],mut output:impl Write,ct:&CancelToken)->AudioResult<()>{
+        ct.check()?;let frames=self.length(parts)?;
+        if frames==0{return Err(AudioError::Empty);}
+        let header=meta.encode(frames)?;
+        output.write_all(&SESSION_MAGIC).map_err(|_|AudioError::Io)?;
+        output.write_all(&(header.len() as u32).to_le_bytes()).map_err(|_|AudioError::Io)?;
+        output.write_all(header.as_bytes()).map_err(|_|AudioError::Io)?;
+        self.write_pcm_cancel(parts,output,ct)
     }
 }
