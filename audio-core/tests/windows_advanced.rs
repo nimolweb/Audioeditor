@@ -43,7 +43,7 @@ fn certified_windows_advanced(){
             compare(&format!("{name} native disk={disk}"),&s.samples(&[q]).unwrap(),&expected,2e-6);
             if effect.shared_supported(){
                 let q=s.apply_advanced_shared(&parts,effect,&CancelToken::default()).unwrap();
-                // independent double-precision biquad calculation may differ slightly from FFmpeg.
+                // Independent shared DSP may differ slightly from the pinned reference.
                 let tol=if matches!(effect,AdvancedEffect::Eq10(_)|AdvancedEffect::Eq20(_)|AdvancedEffect::Parametric(_)){5e-4}else{3e-6};
                 compare(&format!("{name} shared disk={disk}"),&s.samples(&[q]).unwrap(),&expected,tol);
             }

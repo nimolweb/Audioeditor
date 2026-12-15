@@ -44,3 +44,19 @@ fn apply(s:&mut PcmStore,p:Part,e:AdvancedEffect)->Part{s.apply_advanced_shared(
     let mut s=PcmStore::new(10).unwrap();let p=s.insert_pcm_le(&pcm(&[[f32::MAX,0.0]])).unwrap();
     assert_eq!(s.apply_advanced_shared(&[p],AdvancedEffect::Distortion{drive_db:36.0,output_db:0.0},&CancelToken::default()),Err(AudioError::NonFinite));assert_eq!(s.used_frames(),1);
 }
+
+#[test] fn mixed_eq_chain_preserves_flat_band_rounding(){
+    let mut s=PcmStore::new(150_000).unwrap();
+    let frames=(0..48000).map(|i|{
+        let e=if i<12000{0.08}else if i<36000{0.7}else{0.025};
+        [(e*(2.0*std::f64::consts::PI*440.0*i as f64/48000.0).sin()) as f32,0.0]
+    }).collect::<Vec<_>>();
+    let p=s.insert_pcm_le(&pcm(&frames)).unwrap();
+    let mut gains=[0.0;20];gains[4]=1.0;gains[7]=-2.0;gains[8]=4.0;
+    let q=apply(&mut s,p,AdvancedEffect::Eq20(gains));
+    let out=sample(&s,q);
+    assert_eq!(q.length,p.length);
+    assert!(out.iter().all(|v|v.is_finite()));
+    assert!(out.iter().skip(1).step_by(2).all(|v|*v==0.0));
+    assert_ne!(s.samples(&[q]).unwrap(),s.samples(&[p]).unwrap());
+}

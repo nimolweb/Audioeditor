@@ -83,24 +83,28 @@ impl AdvancedEffect {
 fn eq_filter(hz:&[u32],g:&[f64],width:&str)->String{
     hz.iter().zip(g).map(|(h,v)|format!("equalizer=f={h}:t=o:w={width}:g={}",num(*v))).collect::<Vec<_>>().join(",")
 }
+// Standard direct-form I recurrence, with single-precision coefficients and
+// history matching the legacy PCM filter precision. See FFmpeg 7.1 equalizer
+// documentation: https://ffmpeg.org/ffmpeg-filters.html#equalizer
 #[derive(Clone,Copy)]
-struct Biquad {b:[f64;3],a:[f64;2],state:[[f64;2];2]}
+struct Biquad {b:[f32;3],a:[f32;2],state:[[f32;4];2]}
 impl Biquad{
     fn peak(hz:f64,gain:f64,width:f64,octave:bool)->Self{
         let w=2.0*PI*hz/f64::from(SAMPLE_RATE);
         let sin=w.sin();let cos=w.cos();
         let alpha=if octave{sin*(LN_2/2.0*width*w/sin).sinh()}else{sin/(2.0*width)};
         let amp=10f64.powf(gain/40.0);let a0=1.0+alpha/amp;
-        Self{b:[(1.0+alpha*amp)/a0,-2.0*cos/a0,(1.0-alpha*amp)/a0],a:[-2.0*cos/a0,(1.0-alpha/amp)/a0],state:[[0.0;2];2]}
+        Self{b:[((1.0+alpha*amp)/a0) as f32,(-2.0*cos/a0) as f32,((1.0-alpha*amp)/a0) as f32],a:[(-2.0*cos/a0) as f32,((1.0-alpha/amp)/a0) as f32],state:[[0.0;4];2]}
     }
     fn frame(&mut self,f:Frame)->Frame{
         let mut out=[0.0;2];
         for ch in 0..2{
-            let x=f64::from(f[ch]);let s=&mut self.state[ch];
-            let y=self.b[0]*x+s[0];
-            s[0]=self.b[1]*x-self.a[0]*y+s[1];
-            s[1]=self.b[2]*x-self.a[1]*y;
-            out[ch]=y as f32;
+            let [x1,x2,y1,y2]=self.state[ch];
+            let delayed_input=x2*self.b[2]+x1*self.b[1];
+            let feedforward=delayed_input+f[ch]*self.b[0];
+            let y=(feedforward-y2*self.a[1])-y1*self.a[0];
+            self.state[ch]=[f[ch],x1,y,y1];
+            out[ch]=y;
         }
         out
     }
@@ -128,9 +132,9 @@ enum Shared{Eq(Vec<Biquad>),Echo(Echo),Distortion(f32,f32)}
 impl Shared{
     fn new(e:AdvancedEffect)->AudioResult<Self>{
         Ok(match e{
-            AdvancedEffect::Eq10(a)=>Self::Eq(HZ10.iter().zip(a).filter(|(_,g)|*g!=0.0).map(|(&h,g)|Biquad::peak(h as f64,g,1.0,true)).collect()),
-            AdvancedEffect::Eq20(a)=>Self::Eq(HZ20.iter().zip(a).filter(|(_,g)|*g!=0.0).map(|(&h,g)|Biquad::peak(h as f64,g,0.5,true)).collect()),
-            AdvancedEffect::Parametric(a)=>Self::Eq(a.iter().filter(|b|b.gain_db!=0.0).map(|b|Biquad::peak(b.hz,b.gain_db,b.q,false)).collect()),
+            AdvancedEffect::Eq10(a)=>Self::Eq(if a.iter().all(|g|*g==0.0){Vec::new()}else{HZ10.iter().zip(a).map(|(&h,g)|Biquad::peak(h as f64,g,1.0,true)).collect()}),
+            AdvancedEffect::Eq20(a)=>Self::Eq(if a.iter().all(|g|*g==0.0){Vec::new()}else{HZ20.iter().zip(a).map(|(&h,g)|Biquad::peak(h as f64,g,0.5,true)).collect()}),
+            AdvancedEffect::Parametric(a)=>Self::Eq(if a.iter().all(|b|b.gain_db==0.0){Vec::new()}else{a.iter().map(|b|Biquad::peak(b.hz,b.gain_db,b.q,false)).collect()}),
             AdvancedEffect::Delay{ms,amount}=>Self::Echo(Echo::new(vec![(samples_ms(ms),(amount/100.0) as f32)],1.0)?),
             AdvancedEffect::Reverb{seconds,amount}=>{
                 let taps=TAPS.iter().map(|&t|(samples_ms((t as f64*seconds/2.0).round_ties_even()),(amount/135.0*(-(t as f64)/435.0).exp()) as f32)).collect();
