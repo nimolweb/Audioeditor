@@ -1,6 +1,10 @@
-//! Shared PCM contract. The production audio engine is still the certified C# implementation.
+//! Shared audio foundation; the production desktop still uses the certified C# engine.
 #![forbid(unsafe_code)]
 use std::ops::Range;
+mod pcm;
+mod session;
+pub use pcm::*;
+pub use session::*;
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const CHANNELS: u32 = 2;

@@ -1,0 +1,49 @@
+name: Wavecut Rust audio foundation
+on:
+  push:
+    branches: [development/v1.3.0]
+permissions:
+  contents: read
+jobs:
+  golden:
+    if: github.repository == 'nimolweb/Audioeditor' && github.ref == 'refs/heads/development/v1.3.0'
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify certified engine
+        run: |
+          python ci/verify-baseline.py source
+          if ($LASTEXITCODE) { throw 'Source verification failed' }
+          git diff --exit-code 77fec9d8848ffd6a262786d26da040ce1f405d3e HEAD -- desktop/Engine.cs desktop/VoiceCleaner.cs
+          if ($LASTEXITCODE) { throw 'Certified engine changed' }
+      - name: Generate fixtures using certified C# engine
+        run: |
+          New-Item -ItemType Directory -Force work | Out-Null
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $compiler /nologo /optimize+ /platform:x64 /out:work\RustGolden.exe /reference:System.Web.Extensions.dll desktop\Engine.cs desktop\VoiceCleaner.cs tests\RustGolden.cs
+          if ($LASTEXITCODE) { throw 'Fixture compiler failed' }
+          & .\work\RustGolden.exe generate work\rust-golden
+          if ($LASTEXITCODE) { throw 'Fixture generation failed' }
+      - name: Test Rust foundation on Windows
+        run: |
+          cargo test --locked --offline --manifest-path audio-core/Cargo.toml
+          if ($LASTEXITCODE) { throw 'Rust tests failed' }
+      - name: Compare actual Windows golden fixture and Rust session
+        run: |
+          $env:WAVECUT_GOLDEN_DIR = (Resolve-Path work\rust-golden).Path
+          cargo test --locked --offline --manifest-path audio-core/Cargo.toml --test windows_golden -- --ignored
+          if ($LASTEXITCODE) { throw 'Golden comparison failed' }
+          & .\work\RustGolden.exe verify work\rust-golden
+          if ($LASTEXITCODE) { throw 'Reverse compatibility failed' }
+      # Fixtures remain on the ephemeral runner, no artifact upload or publication.
