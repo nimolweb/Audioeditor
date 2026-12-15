@@ -66,9 +66,9 @@ public static class RustGolden {
                 }
                 File.Copy(raw,Path.Combine(root,"advanced-source.pcm"),true);
                 var p=engine.Register(raw,CT);
-                var parts=new[]{new Part{id=p.id,start=0,length=23999},new Part{id=p.id,start=23999,length=24001}};
+                var advancedParts=new[]{new Part{id=p.id,start=0,length=23999},new Part{id=p.id,start=23999,length=24001}};
                 Action<string,string,double[]> fixture=(name,effect,values)=>{
-                    var result=engine.ProcessEffect(new Request{effect=effect,args=values,parts=parts},CT);
+                    var result=engine.ProcessEffect(new Request{effect=effect,args=values,parts=advancedParts},CT);
                     File.WriteAllBytes(Path.Combine(root,"advanced-"+name+".pcm"),Convert.FromBase64String(engine.Samples(new[]{result})));
                     Console.WriteLine("PASS Windows advanced fixture "+name);
                 };
