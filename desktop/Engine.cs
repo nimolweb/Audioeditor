@@ -373,6 +373,13 @@ public sealed partial class Engine : IDisposable {
                 string settings=" -c:a "+codec+" -ac "+r.channels+" -ar "+(index==6?48000:r.rate);
                 // LAME requires bounded encoder input; keep float32 in the editor and use integer PCM only for MP3 export.
                 if(index==2)settings+=" -sample_fmt s32p";
+                // Bound lossy float encoder inputs after rate/channel conversion; lossless formats and sessions stay unchanged.
+                if(index==4||index==5||index==6) {
+                    int rate=index==6?48000:r.rate;
+                    string layout=r.channels==1?"mono":"stereo";
+                    string sampleFormat=index==6?"flt":"fltp";
+                    settings+=" -af aresample="+rate+":osf=s32:ochl="+layout+",aresample=osf="+sampleFormat;
+                }
                 if(index==5)settings+=" -q:a "+N(Math.Max(1,Math.Min(10,(r.bitrate-64)/32.0)));
                 else if(index==2||index==4||index==6)settings+=" -b:a "+Math.Max(32,Math.Min(r.bitrate,320))+"k";
                 if(r.tags!=null)foreach(var t in r.tags)if(TagNames.Contains(t.Key)&&!string.IsNullOrWhiteSpace(t.Value))settings+=" -metadata "+Q(t.Key+"="+t.Value.Substring(0,Math.Min(t.Value.Length,1024)));

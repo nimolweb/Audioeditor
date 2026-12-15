@@ -17,7 +17,9 @@ try{
   if($zip.Entries.Count -ne $expected.Count){throw 'Unexpected ZIP file count'}
   foreach($file in $expected){
     $key=$prefix+$file.FullName.Substring($root.Length+1).Replace('\','/')
-    $stream=$zip.GetEntry($key).Open()
+    $entry=$zip.GetEntry($key)
+    if($null -eq $entry){throw "Missing canonical ZIP entry: $key"}
+    $stream=$entry.Open()
     try{
       if((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash){throw "ZIP mismatch for $key"}
     } finally{$stream.Dispose()}

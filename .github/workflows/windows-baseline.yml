@@ -35,7 +35,7 @@ jobs:
           .\restore.ps1
           python ci/verify-baseline.py dependencies
           if ($LASTEXITCODE) { throw 'Dependency payload integrity failed' }
-      - name: Build Windows baseline with reviewed MP3 fix
+      - name: Build Windows baseline with reviewed encoder and ZIP fixes
         id: build
         run: .\build.ps1
       - name: Audio engine tests

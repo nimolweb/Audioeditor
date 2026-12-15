@@ -13,6 +13,18 @@ public class AudioTests{
         if(!test)throw new Exception(label);
         Console.WriteLine("PASS "+label);
     }
+    static double Rms(string encoded){
+        byte[] bytes=Convert.FromBase64String(encoded);
+        if(bytes.Length==0||bytes.Length%4!=0)throw new Exception("Invalid PCM length");
+        float[] samples=new float[bytes.Length/4];
+        Buffer.BlockCopy(bytes,0,samples,0,bytes.Length);
+        double sum=0;
+        foreach(float sample in samples){
+            if(float.IsNaN(sample)||float.IsInfinity(sample))throw new Exception("Non-finite PCM sample");
+            sum+=(double)sample*sample;
+        }
+        return Math.Sqrt(sum/samples.Length);
+    }
     public static void Main(){
         var ct=CancellationToken.None;
         using(var engine=new Engine("work",Path.GetFullPath("deps/ffmpeg.exe"))){
@@ -21,6 +33,8 @@ public class AudioTests{
             var parts=new[]{part};
             var src=engine.Samples(parts);
             Check(src.Length>10000,"three-second range");
+            double referenceRms=Rms(src);
+            Check(referenceRms>0.001&&referenceRms<1,"finite non-silent source PCM");
             // Serve only our bundled spoken test clip, on loopback only.
             var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
             try {
@@ -46,6 +60,8 @@ public class AudioTests{
                 engine.Save(r,output,ct);
                 var check=engine.Import(output,ct);
                 Check(Math.Abs(check.part.length-part.length)<2200,fmt+" roundtrip, frames "+check.part.length);
+                double rms=Rms(engine.Samples(new[]{check.part}));
+                Check(rms>referenceRms*0.25&&rms<referenceRms*2,fmt+" finite non-silent roundtrip PCM");
                 if(fmt=="mp3")Check(check.tags.ContainsKey("title")&&check.tags["title"]==tags["title"],"MP3 Unicode and quote escaping");
             }
             var session=Path.GetFullPath("work/check.wavecut");

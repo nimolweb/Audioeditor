@@ -32,7 +32,17 @@ if($LASTEXITCODE){throw 'WiX linker failed'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=Join-Path $PSScriptRoot 'dist\Wavecut-Portable-x64.zip'
 if(Test-Path -LiteralPath $zip){[IO.File]::Delete($zip)}
-[IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path -LiteralPath $dest).Path,$zip,[IO.Compression.CompressionLevel]::Optimal,$true)
+# Explicit ZIP paths avoid .NET Framework's legacy backslash separator behavior.
+Add-Type -AssemblyName System.IO.Compression
+$zipRoot=(Resolve-Path -LiteralPath $dest).Path
+$zipPrefix=(Split-Path -Leaf $zipRoot)+'/'
+$archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
+try {
+    Get-ChildItem -LiteralPath $zipRoot -Recurse -File | Sort-Object FullName | ForEach-Object {
+        $entryName=$zipPrefix+$_.FullName.Substring($zipRoot.Length+1).Replace('\','/')
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$_.FullName,$entryName,[IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    }
+} finally {$archive.Dispose()}
 $version=[Reflection.AssemblyName]::GetAssemblyName((Resolve-Path "$dest\Wavecut.exe").Path).Version.ToString(3)
 if(([xml]$xml).Wix.Product.Version -ne $version){throw 'Installer and executable versions differ'}
 $release=[ordered]@{
