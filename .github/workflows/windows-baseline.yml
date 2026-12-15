@@ -22,7 +22,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify original source on all three branches
+      - name: Verify original source against preserved backup and tag
         run: |
           python ci/verify-baseline.py source
           if ($LASTEXITCODE) { throw 'Source integrity failed' }

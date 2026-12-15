@@ -17,11 +17,13 @@ def verify(manifest, source=False):
         seen.add(name)
         assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, name
         if source:
-            for ref in ("HEAD", "refs/remotes/origin/main", "refs/remotes/origin/backup/original-v1.2.2"):
+            for ref in ("HEAD", "refs/tags/v1.2.2-source", "refs/remotes/origin/backup/original-v1.2.2"):
                 assert hashlib.sha256(git("show", f"{ref}:{name}")).hexdigest() == digest, (ref, name)
     assert len(seen) == (41 if source else 5)
     if source:
-        for ref in ("refs/remotes/origin/main", "refs/remotes/origin/backup/original-v1.2.2"):
+        assert git("rev-parse", "refs/tags/v1.2.2-source").strip() == b"77156e129e3280094b35988838f040243285c737", "Original source tag moved"
+        assert git("rev-parse", "refs/remotes/origin/backup/original-v1.2.2").strip() == b"77156e129e3280094b35988838f040243285c737", "Original backup moved"
+        for ref in ("refs/tags/v1.2.2-source", "refs/remotes/origin/backup/original-v1.2.2"):
             files = set(git("ls-tree", "-r", "--name-only", ref).decode().splitlines())
             assert files == seen, ref
     print(f"Verified {len(seen)} files from {manifest}")

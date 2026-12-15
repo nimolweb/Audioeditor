@@ -1,8 +1,9 @@
 # Phase 2 — Windows baseline (not certified)
 
-Original baseline: `77156e129e3280094b35988838f040243285c737`. Main and backup are unchanged locally.
-GitHub repository was empty on inspection. No remote changes were made.
-The CI workflow is staged locally only; no Windows jobs have run.
+Original baseline: `77156e129e3280094b35988838f040243285c737`. The backup and source tag must remain at this commit.
+Remote main has unrelated placeholder history and is intentionally not changed.
+Import only the original backup, source tag and development branch; CI verifies against the backup and tag.
+The CI workflow is prepared locally; no Windows jobs have run.
 
 ## Verified locally
 - 41 original files match the uploaded Wavecut-Source.zip byte for byte.
