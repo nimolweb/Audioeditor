@@ -98,7 +98,7 @@ impl PcmStore {
         target_ok(&target)?;
         let mut stage=Stage::new(&parent)?;
         let output=stage.file.as_mut().ok_or(AudioError::Io)?;
-        self.write_typed_session(meta,parts,output,ct)?;
+        self.write_typed_session(meta,parts,&mut *output,ct)?;
         io(output.sync_all())?;
         drop(stage.file.take());
         ct.check()?;
