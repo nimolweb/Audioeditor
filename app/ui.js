@@ -269,6 +269,6 @@ function main(){
   };
   $('#busy').oncancel=e=>{e.preventDefault();dispatch('cancel');};
   load(null);
-  rpc('ready').then(open=>{if(open)dispatch('startup');});
+  rpc('ready').then(open=>{if(open)dispatch('startup');}).catch(showError);
 }
 main();

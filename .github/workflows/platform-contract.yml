@@ -1,0 +1,24 @@
+name: Wavecut shared platform contract
+on:
+  push:
+    branches: [development/v1.3.0]
+permissions:
+  contents: read
+jobs:
+  contract:
+    if: github.repository == 'nimolweb/Audioeditor' && github.ref == 'refs/heads/development/v1.3.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify original and certified baseline
+        run: python3 ci/verify-baseline.py source
+      - name: Test host adapter
+        run: node --test tests/platform-adapter.test.cjs
+      - name: Test Rust PCM contract
+        run: cargo test --locked --offline --manifest-path audio-core/Cargo.toml
+      - name: Compile Rust PCM contract
+        run: cargo build --locked --offline --manifest-path audio-core/Cargo.toml

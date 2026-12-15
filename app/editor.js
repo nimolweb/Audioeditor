@@ -1,29 +1,17 @@
 'use strict';
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v)), RATE=48000;
-const native=window.chrome.webview, requests=new Map();
-let serial=0;
+const platform=WavecutPlatform.create(WavecutPlatform.webview(window.chrome&&window.chrome.webview)||WavecutPlatform.unavailable());
+// Compatibility facade for the existing editor notices and CHECK-only test harness.
+const native=Object.freeze({postMessage({op,...data}){platform.notify(op,data);}});
 function rpc(op,data={},file){
-  return new Promise((resolve,reject)=>{
-    let seq=++serial;
-    requests.set(seq,{resolve,reject,label:$('#busy b').textContent});
-    const message={op,seq,...data};
-    if(file)native.postMessageWithAdditionalObjects(message,[file]);
-    else native.postMessage(message);
+  const label=$('#busy b').textContent;
+  return platform.request(op,data,file,percent=>{
+    const bar=$('#busy progress');
+    bar.hidden=false;bar.value=percent;
+    $('#busy b').textContent=label+' '+percent+'%';
   });
 }
-native.addEventListener('message',({data})=>{
-  const handler=requests.get(data.seq);
-  if(!handler)return;
-  if(data.percent!==undefined){
-    const bar=$('#busy progress');
-    bar.hidden=false;bar.value=data.percent;
-    $('#busy b').textContent=handler.label+' '+data.percent+'%';
-    return;
-  }
-  requests.delete(data.seq);
-  if(data.error)handler.reject(new Error(data.error));else handler.resolve(data.result);
-});
 function floats(b64){
   if(Uint8Array.fromBase64)return new Float32Array(Uint8Array.fromBase64(b64).buffer);
   let raw=atob(b64),buf=new Uint8Array(raw.length);
