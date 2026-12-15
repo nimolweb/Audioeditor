@@ -25,9 +25,33 @@ public class AudioTests{
         }
         return Math.Sqrt(sum/samples.Length);
     }
+    // Exact int16-representable stereo PCM catches byte shifts, channel swaps,
+    // hidden clipping, range ordering and accidental text encoding preambles.
+    static void BinaryRoundtrip(Engine engine,CancellationToken ct){
+        const int frames=4800;
+        string source=engine.Temp(), target=Path.GetFullPath("work/binary-roundtrip.wav");
+        using(var writer=new BinaryWriter(File.Create(source))){
+            for(int i=0;i<frames;i++){
+                writer.Write((float)((i%211-105)*128)/32768f);
+                writer.Write((float)((i%137-68)*192)/32768f);
+            }
+        }
+        var clip=engine.Register(source,ct);
+        var parts=new[]{new Part{id=clip.id,start=700,length=1700},new Part{id=clip.id,start=12,length=1100}};
+        string expected=engine.Samples(parts);
+        var req=new Request{op="export",parts=parts,format="wav",rate=48000,channels=2,bitrate=192};
+        engine.Save(req,target,ct);
+        var result=engine.Import(target,ct);
+        Check(result.part.length==2800,"binary WAV exact frame count");
+        Check(engine.Samples(new[]{result.part})==expected,"binary WAV exact stereo PCM and ordered ranges");
+        var effect=engine.ProcessEffect(new Request{op="effect",parts=parts,effect="gain",args=new[]{0.0}},ct);
+        Check(engine.Samples(new[]{effect})==expected,"binary FFmpeg gain 0 dB exact PCM");
+        Check(!Directory.GetFiles(engine.Dir).Any(p=>p.EndsWith(".pcm",StringComparison.OrdinalIgnoreCase)&&new FileInfo(p).Length==0),"no empty PCM staging files");
+    }
     public static void Main(){
         var ct=CancellationToken.None;
         using(var engine=new Engine("work",Path.GetFullPath("deps/ffmpeg.exe"))){
+            BinaryRoundtrip(engine,ct);
             var original=engine.Import(Path.GetFullPath("app/Practice.flac"),ct);
             var part=new Part{id=original.part.id,length=Engine.Rate*3,start=Engine.Rate};
             var parts=new[]{part};
@@ -54,15 +78,19 @@ public class AudioTests{
                 Check(linked.name=="demo.flac"&&linked.part.length==original.part.length,"direct URL import of local practice clip");
             }finally{listener.Stop();}
             var tags=new Dictionary<string,string>{{"title","Wave \"Test\" សាកល្បង"},{"artist","Wavecut"}};
+            var failedFormats=new List<string>();
             foreach(string fmt in Engine.Formats){
+                try {
                 var output=Path.GetFullPath("work/sample."+(fmt=="wav24"?"24.wav":fmt));
                 var r=new Request{op="export",parts=parts,format=fmt,rate=fmt=="opus"?48000:44100,channels=2,bitrate=192,tags=tags};
                 engine.Save(r,output,ct);
                 var check=engine.Import(output,ct);
                 Check(Math.Abs(check.part.length-part.length)<2200,fmt+" roundtrip, frames "+check.part.length);
                 double rms=Rms(engine.Samples(new[]{check.part}));
+                Console.WriteLine(fmt+" RMS reference="+referenceRms.ToString("R")+" decoded="+rms.ToString("R"));
                 Check(rms>referenceRms*0.25&&rms<referenceRms*2,fmt+" finite non-silent roundtrip PCM");
                 if(fmt=="mp3")Check(check.tags.ContainsKey("title")&&check.tags["title"]==tags["title"],"MP3 Unicode and quote escaping");
+                }catch(Exception ex){failedFormats.Add(fmt);Console.WriteLine("FAIL "+fmt+": "+ex.Message);}
             }
             var session=Path.GetFullPath("work/check.wavecut");
             engine.Save(new Request{op="save",parts=parts,tags=tags,positions=new long[]{123,456,321}},session,ct);
@@ -78,6 +106,7 @@ public class AudioTests{
             var cts=new CancellationTokenSource();cts.Cancel();
             try {engine.Save(new Request{op="save",parts=parts},session,cts.Token);throw new Exception("cancel failed");}catch(OperationCanceledException){}
             Check(engine.Import(session,ct).tags["title"]==tags["title"],"cancel preserves existing file");
+            Check(failedFormats.Count==0,"all seven formats: "+string.Join(", ",failedFormats.ToArray()));
         }
     }
 }

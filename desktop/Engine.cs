@@ -173,25 +173,34 @@ public sealed partial class Engine : IDisposable {
     }
     void Run(string args,Part[] stdin,CancellationToken ct) {
         ct.ThrowIfCancellationRequested();
-        var info=new ProcessStartInfo(ff,"-hide_banner -loglevel error -nostdin -y "+args) {
-            UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,
-            RedirectStandardInput=stdin!=null,StandardErrorEncoding=Encoding.UTF8
-        };
-        using(var proc=Process.Start(info))
-        using(ct.Register(()=>{try{if(!proc.HasExited)proc.Kill();}catch(InvalidOperationException){} })) {
-            var log=proc.StandardError.ReadToEndAsync();
-            Exception failure=null;
-            try {
-                if(stdin!=null) using(var output=proc.StandardInput.BaseStream) Copy(stdin,output,ct);
-            } catch(Exception ex) {failure=ex;}
-            finally { proc.WaitForExit(); }
-            ct.ThrowIfCancellationRequested();
-            if(proc.ExitCode!=0) {
-                string message=log.Result.Trim();
-                throw new InvalidDataException(message.Length==0?"Audio conversion failed.":message.Substring(0,Math.Min(message.Length,450)));
+        string staged=null;
+        try {
+            if(stdin!=null) {
+                // .NET Framework redirected stdin uses a text StreamWriter whose
+                // encoding preamble can corrupt binary PCM before BaseStream writes.
+                // Stage only the requested ranges in a private, byte-exact raw file.
+                const string input=Raw+"-i pipe:0";
+                if(!args.StartsWith(input,StringComparison.Ordinal))throw new InvalidDataException("Invalid raw audio input.");
+                staged=Temp();
+                using(var output=new FileStream(staged,FileMode.CreateNew,FileAccess.Write,FileShare.None)) Copy(stdin,output,ct);
+                args=Raw+"-i "+Q(staged)+args.Substring(input.Length);
             }
-            if(failure!=null)throw failure;
-        }
+            ct.ThrowIfCancellationRequested();
+            var info=new ProcessStartInfo(ff,"-hide_banner -loglevel error -nostdin -y "+args) {
+                UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,
+                StandardErrorEncoding=Encoding.UTF8
+            };
+            using(var proc=Process.Start(info))
+            using(ct.Register(()=>{try{if(!proc.HasExited)proc.Kill();}catch(InvalidOperationException){} })) {
+                var log=proc.StandardError.ReadToEndAsync();
+                proc.WaitForExit();
+                ct.ThrowIfCancellationRequested();
+                if(proc.ExitCode!=0) {
+                    string message=log.Result.Trim();
+                    throw new InvalidDataException(message.Length==0?"Audio conversion failed.":message.Substring(0,Math.Min(message.Length,450)));
+                }
+            }
+        } finally {if(staged!=null)File.Delete(staged);}
     }
     public Document ImportUrl(string address,CancellationToken ct) {
         Uri url;
@@ -371,15 +380,6 @@ public sealed partial class Engine : IDisposable {
                 if(index<0 || !new[]{22050,32000,44100,48000,96000}.Contains(r.rate) || (r.channels!=1 && r.channels!=2)) throw new InvalidDataException();
                 string codec=new[]{"pcm_s16le","pcm_s24le","libmp3lame","flac","aac","libvorbis","libopus"}[index];
                 string settings=" -c:a "+codec+" -ac "+r.channels+" -ar "+(index==6?48000:r.rate);
-                // LAME requires bounded encoder input; keep float32 in the editor and use integer PCM only for MP3 export.
-                if(index==2)settings+=" -sample_fmt s32p";
-                // Bound lossy float encoder inputs after rate/channel conversion; lossless formats and sessions stay unchanged.
-                if(index==4||index==5||index==6) {
-                    int rate=index==6?48000:r.rate;
-                    string layout=r.channels==1?"mono":"stereo";
-                    string sampleFormat=index==6?"flt":"fltp";
-                    settings+=" -af aresample="+rate+":osf=s32:ochl="+layout+",aresample=osf="+sampleFormat;
-                }
                 if(index==5)settings+=" -q:a "+N(Math.Max(1,Math.Min(10,(r.bitrate-64)/32.0)));
                 else if(index==2||index==4||index==6)settings+=" -b:a "+Math.Max(32,Math.Min(r.bitrate,320))+"k";
                 if(r.tags!=null)foreach(var t in r.tags)if(TagNames.Contains(t.Key)&&!string.IsNullOrWhiteSpace(t.Value))settings+=" -metadata "+Q(t.Key+"="+t.Value.Substring(0,Math.Min(t.Value.Length,1024)));

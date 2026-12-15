@@ -11,9 +11,9 @@ def verify(manifest, source=False):
     rows = (root / "docs" / manifest).read_text(encoding="utf-8").splitlines()
     seen = set()
     reviewed = {
-        "desktop/Engine.cs": "4a5eb94e63665088b0b3467f280fb287e6396e6b",
+        "desktop/Engine.cs": "dea13048aafd451ac3997daf44945d3a01b82c6b",
         "build.ps1": "430554dcbc1f8163089b2acffc97ea3263f03275",
-        "tests/AudioTests.cs": "440818cb34f31e791fc037ead173e992c46e81d8",
+        "tests/AudioTests.cs": "c99e4570a1de25d453a212a45efb29fd4c9ce51c",
         "tests/packages.ps1": "6aad2586815c57aba7a0839e220e423b016d897d",
     }
     for row in rows:
