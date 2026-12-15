@@ -108,3 +108,89 @@ impl PcmStore {
         Ok(())
     }
 }
+
+// Native compatibility processor. Only trusted native bootstrap supplies executable
+// and private scratch parent; no raw commands, URLs or filter text accepted.
+use crate::AdvancedEffect;
+use std::{process::{Command,Stdio},thread,time::{Duration,Instant}};
+pub struct NativeEffects {exe:PathBuf,parent:PathBuf,max_frames:u64,timeout:Duration}
+impl NativeEffects {
+    /// Host must authenticate the executable and its dependencies before granting it.
+    pub fn new(executable:&Path,parent:&Path,max_frames:u64,timeout:Duration)->AudioResult<Self>{
+        if !executable.is_absolute()||max_frames==0||max_frames>MAX_DISK_FRAMES||
+            timeout.is_zero()||timeout>Duration::from_secs(1800){return Err(AudioError::Limit);}
+        directory(parent)?;
+        let meta=io(fs::symlink_metadata(executable))?;
+        if !meta.is_file()||meta.file_type().is_symlink(){return Err(AudioError::Io);}
+        Ok(Self{exe:io(fs::canonicalize(executable))?,parent:io(fs::canonicalize(parent))?,max_frames,timeout})
+    }
+    pub fn apply(&self,store:&mut PcmStore,parts:&[Part],effect:AdvancedEffect,ct:&CancelToken)->AudioResult<Part>{
+        ct.check()?;
+        let n=store.length(parts)?;
+        if n==0{return Err(AudioError::Empty);}
+        let filter=effect.compatibility_filter(n)?;
+        let cap=self.max_frames.min(store.remaining_frames()).min(crate::MAX_TIMELINE_FRAMES);
+        if n>self.max_frames||cap==0{return Err(AudioError::Limit);}
+        // Both input and output staging are bounded, even when the source is memory-backed.
+        let root=DiskRoot::new(&self.parent)?;
+        let mut input=Stage::new(&root.0)?;
+        store.write_pcm_cancel(parts,input.file.as_mut().ok_or(AudioError::Io)?,ct)?;
+        drop(input.file.take());
+        ct.check()?;
+        let mut output=Stage::new(&root.0)?;
+        let mut file=output.file.take().ok_or(AudioError::Io)?;
+        let mut command=Command::new(&self.exe);
+        command.current_dir(&root.0)
+            .args(["-hide_banner","-loglevel","error","-nostdin","-protocol_whitelist","file,pipe","-f","f32le","-ar","48000","-ac","2","-i"])
+            .arg(&input.path).arg("-af").arg(filter)
+            .args(["-f","f32le","-ar","48000","-ac","2","pipe:1"])
+            .stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped());
+        #[cfg(windows)]{
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+        let mut child=io(command.spawn())?;
+        let mut stdout=match child.stdout.take(){
+            Some(v)=>v,None=>{let _=child.kill();let _=child.wait();return Err(AudioError::Processing);}
+        };
+        let limit=cap*8;
+        // Drain the output in a separate thread; main thread can kill/reap on timeout/cancel.
+        let worker=match thread::Builder::new().name("wavecut-pcm-output".into()).spawn(move||->AudioResult<(File,u64)>{
+            let mut buf=[0u8;64*1024];let mut total=0u64;
+            loop{
+                let got=io(stdout.read(&mut buf))?;
+                if got==0{break;}
+                if got as u64>limit-total{return Err(AudioError::Limit);}
+                io(file.write_all(&buf[..got]))?;total+=got as u64;
+            }
+            io(file.seek(SeekFrom::Start(0)))?;
+            Ok((file,total))
+        }){
+            Ok(v)=>v,Err(_)=>{let _=child.kill();let _=child.wait();return Err(AudioError::Io);}
+        };
+        let start=Instant::now();
+        let status=loop{
+            if let Err(e)=ct.check(){break Err(e);}
+            if start.elapsed()>=self.timeout{break Err(AudioError::Timeout);}
+            match child.try_wait(){
+                Ok(Some(s))=>break if s.success(){Ok(())}else{Err(AudioError::Processing)},
+                Ok(None)=>{},
+                Err(_)=>break Err(AudioError::Io),
+            }
+            if worker.is_finished(){
+                // EOF or a bounded-output rejection; reap the process without waiting indefinitely.
+                // EOF can precede process exit, so keep polling until the time limit.
+            }
+            thread::sleep(Duration::from_millis(10));
+        };
+        if status.is_err(){let _=child.kill();let _=child.wait();}
+        let result=worker.join().map_err(|_|AudioError::Processing)?;
+        // Preserve a specific output-budget error over the expected broken-pipe exit.
+        if matches!(result,Err(AudioError::Limit)){return Err(AudioError::Limit);}
+        status?;
+        let (file,len)=result?;
+        ct.check()?;
+        if len==0||len%8!=0{return Err(AudioError::InvalidPcm);}
+        store.insert_pcm_reader(file,len,ct)
+    }
+}

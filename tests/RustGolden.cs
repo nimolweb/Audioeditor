@@ -55,6 +55,37 @@ public static class RustGolden {
                 fixture("trim","trimSilence",new[]{-42.0,20.0,5.0},new[]{new Part{id=qp.id,start=0,length=960},new Part{id=qp.id,start=960,length=960}},null);
                 return;
             }
+            if(args[0]=="advanced"){
+                string raw=engine.Temp();
+                using(var writer=new BinaryWriter(File.Create(raw))){
+                    for(int i=0;i<48000;i++){
+                        double envelope=i<12000?0.08:i<36000?0.7:0.025;
+                        writer.Write((float)(envelope*Math.Sin(2*Math.PI*440*i/48000)+0.005*Math.Sin(2*Math.PI*7139*i/48000)));
+                        writer.Write((float)(envelope*0.8*Math.Sin(2*Math.PI*733*i/48000)+0.004*Math.Sin(2*Math.PI*6121*i/48000)));
+                    }
+                }
+                File.Copy(raw,Path.Combine(root,"advanced-source.pcm"),true);
+                var p=engine.Register(raw,CT);
+                var parts=new[]{new Part{id=p.id,start=0,length=23999},new Part{id=p.id,start=23999,length=24001}};
+                Action<string,string,double[]> fixture=(name,effect,values)=>{
+                    var result=engine.ProcessEffect(new Request{effect=effect,args=values,parts=parts},CT);
+                    File.WriteAllBytes(Path.Combine(root,"advanced-"+name+".pcm"),Convert.FromBase64String(engine.Samples(new[]{result})));
+                    Console.WriteLine("PASS Windows advanced fixture "+name);
+                };
+                fixture("compressor","compressor",new[]{-18.0,4,10,150,3});
+                fixture("limiter","limiter",new[]{-6.0,5,60});
+                fixture("eq10","eq10",new[]{0.0,0,2,-3,5,0,-4,3,0,0});
+                fixture("eq20","eq20",new[]{0.0,0,0,0,1,0,0,-2,4,0,0,0,-3,0,2,0,0,0,0,0});
+                fixture("parametric","parametric",new[]{120.0,3,0.8,1000,-5,1.5,6500,4,1});
+                fixture("delay","delay",new[]{280.0,35});
+                fixture("reverb","reverb",new[]{1.4,23.0});
+                fixture("distortion","distortion",new[]{14.0,-6});
+                fixture("speed-follow","speed",new[]{1.1,0.0});
+                fixture("speed-preserve","speed",new[]{1.1,1.0});
+                fixture("pitch","pitch",new[]{2.0});
+                fixture("denoise","denoise",new[]{12.0,-48,75});
+                return;
+            }
             if(args[0]!="generate")throw new Exception("Invalid mode");
             string source=engine.Temp();
             using(var w=new BinaryWriter(File.Create(source))){

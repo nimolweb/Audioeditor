@@ -43,6 +43,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Fixture generation failed' }
           & .\work\RustGolden.exe effects work\rust-golden
           if ($LASTEXITCODE) { throw 'Effect fixture generation failed' }
+          & .\work\RustGolden.exe advanced work\rust-golden
+          if ($LASTEXITCODE) { throw 'Advanced effect fixture generation failed' }
       - name: Test Rust foundation on Windows
         run: |
           cargo test --locked --offline --manifest-path audio-core/Cargo.toml
@@ -56,4 +58,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Reverse compatibility failed' }
           cargo test --locked --offline --manifest-path audio-core/Cargo.toml --test windows_effects -- --ignored --nocapture
           if ($LASTEXITCODE) { throw 'Effect golden comparison failed' }
+          $env:WAVECUT_FFMPEG = (Resolve-Path deps\ffmpeg.exe).Path
+          cargo test --locked --offline --manifest-path audio-core/Cargo.toml --test windows_advanced -- --ignored --nocapture
+          if ($LASTEXITCODE) { throw 'Advanced effect golden comparison failed' }
       # Fixtures remain on the ephemeral runner, no artifact upload or publication.

@@ -28,10 +28,10 @@ fn put(b:&mut[u8],f:Frame){
 }
 
 // Cursor traverses ordered source ranges without rescanning the timeline for each chunk.
-struct Cursor<'a>{parts:&'a[Part],index:usize,used:u64,reverse:bool}
+pub(super) struct Cursor<'a>{parts:&'a[Part],index:usize,used:u64,reverse:bool}
 impl<'a> Cursor<'a>{
-    fn new(parts:&'a[Part],reverse:bool)->Self{Self{parts,index:0,used:0,reverse}}
-    fn fill(&mut self,s:&PcmStore,mut out:&mut[u8])->AudioResult<()>{
+    pub(super) fn new(parts:&'a[Part],reverse:bool)->Self{Self{parts,index:0,used:0,reverse}}
+    pub(super) fn fill(&mut self,s:&PcmStore,mut out:&mut[u8])->AudioResult<()>{
         // For mix, a shorter input contributes zero after EOF.
         out.fill(0);
         while !out.is_empty()&&self.index<self.parts.len(){

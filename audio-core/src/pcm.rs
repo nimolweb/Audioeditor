@@ -4,6 +4,9 @@ use std::io::{Read, Write};
 #[path = "dsp.rs"]
 mod dsp;
 pub use dsp::{BasicEffect,FadeCurve};
+#[path = "advanced.rs"]
+mod advanced;
+pub use advanced::{AdvancedEffect,EqBand};
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::disk::{DiskFile, DiskRoot};
@@ -26,7 +29,7 @@ pub struct ClipId(u64);
 pub struct Part { pub id: ClipId, pub start: u64, pub length: u64 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AudioError { Range, Overflow, MissingClip, Limit, InvalidPcm, NonFinite, Empty, Allocation, Session, Io, Cancelled, InvalidEffect, Silent }
+pub enum AudioError { Range, Overflow, MissingClip, Limit, InvalidPcm, NonFinite, Empty, Allocation, Session, Io, Cancelled, InvalidEffect, Silent, Unsupported, Processing, Timeout }
 pub type AudioResult<T> = Result<T, AudioError>;
 
 /// Cooperative cancellation; a host may set this from another thread.
@@ -115,6 +118,7 @@ impl PcmStore {
         Ok(Self{clips:BTreeMap::new(),next:1,used:0,quota:quota_frames,disk:Some(DiskRoot::new(parent)?)})
     }
     pub fn used_frames(&self) -> u64 { self.used }
+    pub fn remaining_frames(&self) -> u64 { self.quota-self.used }
     fn check_insert(&self, n: u64) -> AudioResult<()> {
         if n == 0 { return Err(AudioError::Empty); }
         if self.clips.len() >= MAX_CLIPS || n > self.quota - self.used { return Err(AudioError::Limit); }
