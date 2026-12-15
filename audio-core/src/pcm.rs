@@ -1,6 +1,9 @@
 use crate::{pcm_byte_range, FRAME_BYTES, SAMPLE_RATE};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
+#[path = "dsp.rs"]
+mod dsp;
+pub use dsp::{BasicEffect,FadeCurve};
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::disk::{DiskFile, DiskRoot};
@@ -23,7 +26,7 @@ pub struct ClipId(u64);
 pub struct Part { pub id: ClipId, pub start: u64, pub length: u64 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AudioError { Range, Overflow, MissingClip, Limit, InvalidPcm, NonFinite, Empty, Allocation, Session, Io, Cancelled }
+pub enum AudioError { Range, Overflow, MissingClip, Limit, InvalidPcm, NonFinite, Empty, Allocation, Session, Io, Cancelled, InvalidEffect, Silent }
 pub type AudioResult<T> = Result<T, AudioError>;
 
 /// Cooperative cancellation; a host may set this from another thread.
@@ -126,8 +129,13 @@ impl PcmStore {
     pub fn insert_pcm_reader(&mut self,mut input:impl Read,byte_len:u64,ct:&CancelToken)->AudioResult<Part> {
         ct.check()?;
         if byte_len%FRAME_BYTES!=0 {return Err(AudioError::InvalidPcm);}
-        let n=byte_len/FRAME_BYTES;
+        self.build_clip(byte_len/FRAME_BYTES,ct,|_,_,buf|input.read_exact(buf).map_err(|_|AudioError::Io))
+    }
+    // One transactional output path for imports and DSP. Source clips remain immutable.
+    fn build_clip(&mut self,n:u64,ct:&CancelToken,mut fill:impl FnMut(&Self,u64,&mut [u8])->AudioResult<()>)->AudioResult<Part>{
+        ct.check()?;
         self.check_insert(n)?;
+        let byte_len=n.checked_mul(FRAME_BYTES).ok_or(AudioError::Overflow)?;
         let count=usize::try_from((n+PEAK_BLOCK as u64-1)/PEAK_BLOCK as u64).map_err(|_|AudioError::Limit)?;
         let mut peaks=allocated(count)?;
         #[cfg(not(target_arch = "wasm32"))]
@@ -142,7 +150,7 @@ impl PcmStore {
         while left>0 {
             ct.check()?;
             let len=left.min(CHUNK_BYTES as u64) as usize;
-            input.read_exact(&mut buf[..len]).map_err(|_|AudioError::Io)?;
+            fill(self,(byte_len-left)/FRAME_BYTES,&mut buf[..len])?;
             for block in buf[..len].chunks(PEAK_BLOCK*8) {
                 let mut p=[0.0;4];
                 for b in block.chunks_exact(8) {expand(&mut p,checked_frame(b)?);}

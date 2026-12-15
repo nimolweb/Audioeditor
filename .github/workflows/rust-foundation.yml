@@ -27,6 +27,12 @@ jobs:
           if ($LASTEXITCODE) { throw 'Source verification failed' }
           git diff --exit-code 77fec9d8848ffd6a262786d26da040ce1f405d3e HEAD -- desktop/Engine.cs desktop/VoiceCleaner.cs
           if ($LASTEXITCODE) { throw 'Certified engine changed' }
+      - name: Restore pinned FFmpeg for effect reference
+        run: |
+          & .\restore.ps1
+          if ($LASTEXITCODE) { throw 'Dependency restore failed' }
+          python ci/verify-baseline.py dependencies
+          if ($LASTEXITCODE) { throw 'Pinned dependency verification failed' }
       - name: Generate fixtures using certified C# engine
         run: |
           New-Item -ItemType Directory -Force work | Out-Null
@@ -35,6 +41,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Fixture compiler failed' }
           & .\work\RustGolden.exe generate work\rust-golden
           if ($LASTEXITCODE) { throw 'Fixture generation failed' }
+          & .\work\RustGolden.exe effects work\rust-golden
+          if ($LASTEXITCODE) { throw 'Effect fixture generation failed' }
       - name: Test Rust foundation on Windows
         run: |
           cargo test --locked --offline --manifest-path audio-core/Cargo.toml
@@ -46,4 +54,6 @@ jobs:
           if ($LASTEXITCODE) { throw 'Golden comparison failed' }
           & .\work\RustGolden.exe verify work\rust-golden
           if ($LASTEXITCODE) { throw 'Reverse compatibility failed' }
+          cargo test --locked --offline --manifest-path audio-core/Cargo.toml --test windows_effects -- --ignored --nocapture
+          if ($LASTEXITCODE) { throw 'Effect golden comparison failed' }
       # Fixtures remain on the ephemeral runner, no artifact upload or publication.
