@@ -9,6 +9,8 @@ jobs:
   web:
     if: github.repository == 'nimolweb/Audioeditor' && github.ref == 'refs/heads/development/v1.3.0'
     runs-on: ubuntu-24.04
+    outputs:
+      assets: ${{ steps.fingerprint.outputs.assets }}
     timeout-minutes: 30
     defaults:
       run:
@@ -44,6 +46,17 @@ jobs:
           (cd ../src-tauri && python3 prepare.py && node tests/cases.cjs)
           for js in site/*.js; do node --check "$js"; done
           npm audit --omit=dev --audit-level=high
+      - name: Fingerprint the browser application
+        id: fingerprint
+        run: |
+          sha256sum site/sw.js
+          echo "assets=$(sha256sum site/sw.js | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          head -1 site/sw.js
+      - name: Share the compiled Rust module with Safari
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: web/target/wasm32-unknown-unknown/release/wavecut_web.wasm
+          key: engine-web-${{ steps.fingerprint.outputs.assets }}
       - name: Install isolated browser engines
         run: |
           npx playwright install --with-deps chromium firefox webkit
@@ -81,12 +94,20 @@ jobs:
           path: web/vendor
           fail-on-cache-miss: true
           key: native-web-${{ hashFiles('web/deps.py','web/opus.c','web/native.cpp','src-tauri/restore.py') }}
-      - name: Build the static editor for native Safari
+      - name: Restore the same compiled Rust module
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: web/target/wasm32-unknown-unknown/release/wavecut_web.wasm
+          key: engine-web-${{ needs.web.outputs.assets }}
+          fail-on-cache-miss: true
+      - name: Verify the packaged static assets on macOS
+        env:
+          EXPECTED: ${{ needs.web.outputs.assets }}
         run: |
-          rustup target add wasm32-unknown-unknown
-          cargo build --target wasm32-unknown-unknown --release --locked
           npm ci --ignore-scripts --no-audit --no-fund
           python3 build.py
+          # sw.js embeds the hash of every browser asset in the offline cache.
+          echo "$EXPECTED  site/sw.js" | shasum -a 256 -c -
       - name: Exercise actual Safari on loopback
         run: |
           sudo /usr/bin/safaridriver --enable
