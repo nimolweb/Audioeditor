@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import statistics
 import subprocess
 import sys
 
@@ -15,8 +16,8 @@ def reference():
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     exe = Path("target/debug/runtime/Reference.exe")
     subprocess.run([csc, "/nologo", "/optimize+", "/platform:x64", f"/out:{exe}",
-                    "/reference:System.Web.Extensions.dll", "../desktop/Engine.cs",
-                    "../desktop/VoiceCleaner.cs", "tests/Reference.cs"], check=True)
+                    "/reference:System.Web.Extensions.dll", Path("../desktop/Engine.cs").resolve(),
+                    Path("../desktop/VoiceCleaner.cs").resolve(), Path("tests/Reference.cs").resolve()], check=True)
     subprocess.run([exe.resolve()], check=True)
 
 
@@ -36,7 +37,12 @@ def measure(path):
     if path.stem in ("pitch", "speed", "speedFollow"):
         # Ignore filter startup and flushing on a known 440 Hz calibration input.
         mid = values[2*(n//4):2*(3*n//4):2]
-        freq = sum(x <= 0 < y for x,y in zip(mid, mid[1:]))*48000/len(mid)
+        # Interpolate each rising zero crossing. Measure 10-period windows,
+        # so isolated extra crossings cannot shift the estimated fundamental.
+        crossings = [i - x/(y-x) for i,(x,y) in enumerate(zip(mid,mid[1:])) if x <= 0 < y]
+        assert len(crossings) > 100
+        frequency = [480000/(b-a) for a,b in zip(crossings,crossings[10:])]
+        freq = statistics.median(frequency)
         hz = {"pitch":440*2**(2/12), "speed":440, "speedFollow":484}[path.stem]
         assert abs(hz-freq) <= 3, (path.stem,hz,freq)
         print(f"PASS {path.stem} measured={freq:.2f}Hz expected={hz:.2f}Hz")

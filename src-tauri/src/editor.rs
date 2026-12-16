@@ -71,8 +71,19 @@ fn basename(path: &Path) -> Result<String> {
 
 fn suggestion(name: &str, ext: &str) -> String {
     let stem = name.rsplit_once('.').map_or(name, |p| p.0);
-    let safe: String = stem.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(80).collect();
-    let stem = if safe.trim().is_empty() { "Audio" } else { safe.trim() };
+    // Keep dependent vowels, subscripts and combining marks in Khmer names.
+    let mut safe = String::new();
+    for c in stem.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)
+        || matches!(*c, '\u{1780}'..='\u{17dd}' | '\u{0300}'..='\u{036f}')).take(80) {
+        if safe.len() + c.len_utf8() > 230 { break; }
+        safe.push(c);
+    }
+    let stem = safe.trim();
+    let upper = stem.to_ascii_uppercase();
+    let device = matches!(upper.as_str(), "AUX" | "NUL" | "CON" | "PRN")
+        || ["COM","LPT"].iter().any(|prefix| upper.strip_prefix(*prefix)
+            .is_some_and(|s| matches!(s.as_bytes(), [b'1'..=b'9'])));
+    let stem = if stem.is_empty() || device { "Audio" } else { stem };
     let suffix = if ext == "wavecut" { "" } else { "-edited" };
     format!("{stem}{suffix}.{ext}")
 }
@@ -288,6 +299,14 @@ mod tests {
         if req["op"] != "release" { req["seq"] = json!(42); }
         let (_, op) = Op::parse(&req.to_string()).unwrap();
         editor.execute(op, &mut Dialog(path.map(Path::to_owned)), &CancelToken::default(), |_| {})
+    }
+
+    #[test]
+    fn localized_save_names() {
+        assert_eq!(suggestion("សាកល្បង.wav", "wavecut"), "សាកល្បង.wavecut");
+        assert_eq!(suggestion("../A:Test.wav", "flac"), "ATest-edited.flac");
+        assert_eq!(suggestion("Com1.mp3", "wavecut"), "Audio.wavecut");
+        assert!(suggestion(&"ក".repeat(100), "wavecut").len() <= 255);
     }
 
     #[test]

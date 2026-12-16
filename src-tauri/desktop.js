@@ -2,7 +2,8 @@
 // Loaded only by the bundled desktop frontend. WebView2 also exposes
 // chrome.webview inside Tauri, so the bootstrap must select Tauri explicitly.
 const WavecutDesktop = (() => {
-  let receive, pendingDrop, tail = Promise.resolve();
+  let receive, pendingDrop, tail = Promise.resolve(), generation = 0;
+  const jobs = new Set(['effect','open','demo','drop','startup','export','save','recFinish']);
   const invoke = (command, {message}) => {
     if (message.op === 'drop') {
       if (!pendingDrop) throw new Error('Drop the file again.');
@@ -12,8 +13,19 @@ const WavecutDesktop = (() => {
     const send = () => window.__TAURI__.core.invoke(command, {message: JSON.stringify(message)});
     // Order clip releases with renders, even if a previous request failed.
     // Cancellation has to reach the active worker immediately.
-    if (message.op === 'cancel') return send();
-    const result = tail.then(send);
+    if (message.op === 'cancel') {
+      generation++;
+      return send();
+    }
+    // A render waiting for a waveform read has no native cancel token yet.
+    // Skip that render, preserving queued reads, releases and recording cleanup.
+    const queued = generation;
+    const result = tail.then(() => {
+      if (jobs.has(message.op) && queued !== generation) {
+        return {seq: message.seq, error: 'Cancelled'};
+      }
+      return send();
+    });
     tail = result.catch(() => {});
     return result;
   };

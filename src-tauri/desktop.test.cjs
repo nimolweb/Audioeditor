@@ -74,3 +74,25 @@ test('a rejected action does not block subsequent messages', async () => {
   await assert.rejects(platform.request('open'), /denied/);
   assert.equal(await platform.request('ready'), false);
 });
+
+test('cancel skips a queued render without cancelling a later retry', async () => {
+  const order = [];
+  let finish;
+  const {platform} = bootstrap(async (_, {message}) => {
+    const {op, seq} = JSON.parse(message);
+    order.push(op);
+    if (op === 'pcm') await new Promise(resolve => {finish = resolve;});
+    return {seq, result:op};
+  });
+  const read = platform.request('pcm');
+  await tick();
+  const effect = platform.request('effect');
+  platform.notify('cancel');
+  platform.notify('release', {keep:[]});
+  const retry = platform.request('effect');
+  finish();
+  assert.equal(await read, 'pcm');
+  await assert.rejects(effect, /Cancelled/);
+  assert.equal(await retry, 'effect');
+  assert.deepEqual(order, ['pcm','cancel','release','effect']);
+});
