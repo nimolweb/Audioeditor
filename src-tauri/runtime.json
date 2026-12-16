@@ -1,0 +1,44 @@
+{
+  "windows-x86_64": {
+    "ffmpeg.exe": [
+      "imageio_ffmpeg-0.6.0-py3-none-win_amd64.whl",
+      "02fa47c83703c37df6bfe4896aab339013f62bf02c5ebf2dce6da56af04ffc0a",
+      "imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v7.1.exe",
+      "2ce797a0f88d7f067180338fb227f7b1928ea727bd9a4d7a1d022f7c52af71a3"
+    ],
+    "rnnoise.dll": [
+      "pyrnnoise-0.4.6-py3-none-win_amd64.whl",
+      "f34c07815581e110a84e820e7abf452578ad6d2d8af4b4178e2541d247e2d634",
+      "pyrnnoise-0.4.6.data/purelib/pyrnnoise/rnnoise.dll",
+      "2ed431c1e2924d7f8c0e2b785d8f3a55a84b9cdda649b0e7a82392636244ec1d"
+    ]
+  },
+  "macos-x86_64": {
+    "ffmpeg": [
+      "imageio_ffmpeg-0.6.0-py3-none-macosx_10_9_intel.macosx_10_9_x86_64.whl",
+      "9d2baaf867088508d4a3458e61eeb30e945c4ad8016025545f66c4b5aaef0a61",
+      "imageio_ffmpeg/binaries/ffmpeg-macos-x86_64-v7.1",
+      "4a4a968b98859588e98500ae25973d80a5ca5eed0724222b9f76360dcb72a001"
+    ],
+    "librnnoise.dylib": [
+      "pyrnnoise-0.4.6-py3-none-macosx_26_0_universal2.whl",
+      "6110acdbb1aa992fc4122cc5a23d8efa07553abca9cd867c11cb2a64c94f73e8",
+      "pyrnnoise-0.4.6.data/purelib/pyrnnoise/librnnoise.dylib",
+      "b0b0f3c038b8106f04c638596bd8d6594bddaeeaef5db39c5b401de80334efee"
+    ]
+  },
+  "macos-aarch64": {
+    "ffmpeg": [
+      "imageio_ffmpeg-0.6.0-py3-none-macosx_11_0_arm64.whl",
+      "b1ae3173414b5fc5f538a726c4e48ea97edc0d2cdc11f103afee655c463fa742",
+      "imageio_ffmpeg/binaries/ffmpeg-macos-aarch64-v7.1",
+      "6d175a4743ca50256e89a8cdd731100f9cee33bd79aeea46894d209410dc6617"
+    ],
+    "librnnoise.dylib": [
+      "pyrnnoise-0.4.6-py3-none-macosx_26_0_universal2.whl",
+      "6110acdbb1aa992fc4122cc5a23d8efa07553abca9cd867c11cb2a64c94f73e8",
+      "pyrnnoise-0.4.6.data/purelib/pyrnnoise/librnnoise.dylib",
+      "b0b0f3c038b8106f04c638596bd8d6594bddaeeaef5db39c5b401de80334efee"
+    ]
+  }
+}
