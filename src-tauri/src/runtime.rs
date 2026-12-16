@@ -101,7 +101,8 @@ mod tests {
         let info = std::process::Command::new(exe).args(["-hide_banner", "-filters"]).output().unwrap();
         assert!(info.status.success());
         let filters = String::from_utf8_lossy(&info.stdout);
-        for name in ["rubberband", "afftdn", "acompressor", "alimiter", "asoftclip"] {
+        if cfg!(windows) { assert!(filters.contains("rubberband")); }
+        for name in ["afftdn", "acompressor", "alimiter", "asoftclip"] {
             assert!(filters.contains(name), "Missing {name}");
         }
         let voice = Voice::open(&root).unwrap();

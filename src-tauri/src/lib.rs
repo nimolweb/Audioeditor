@@ -2,3 +2,8 @@
 pub mod effects;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod runtime;
+pub mod protocol;
+#[cfg(any(windows, target_os = "macos"))]
+pub mod editor;
+#[cfg(target_os = "macos")]
+mod stretch;
