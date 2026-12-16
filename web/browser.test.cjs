@@ -191,6 +191,7 @@ async function verify(browserName){
       if(p.length!==96000)throw Error('Offline engine');
     });
     console.log('PASS',browserName,'offline reload and edit at 960x680');
+    await require('./multitrack.test.cjs')(page,browserName);
     assert.deepEqual(errors,[]);
     clearTimeout(watchdog);console.log('PASS browser',browserName,browser.version());
   }finally{

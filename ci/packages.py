@@ -24,7 +24,7 @@ ARCH = "x64" if WIN else platform.machine()
 EXE = "Wavecut.exe" if WIN else "Wavecut"
 VER = "1.3.0"
 LABEL = "Wavecut Preview"
-NAME = "Wavecut-1.3.0-preview2a"
+NAME = "Wavecut-1.3.0-preview3"
 run = lambda *args, **kw: subprocess.run(args, check=True, **kw)
 
 

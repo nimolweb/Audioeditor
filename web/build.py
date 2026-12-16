@@ -58,6 +58,10 @@ write("ui.js",edit(read("ui.js"),[
 write("effects.js",edit(read("effects.js"),[
     ("saved=timeline[pointer];syncDirty();notice('Saved '+file);","notice('Download requested. Check your downloads for '+file);"),
     ("notice('Exported '+file);if(!partial){saved=timeline[pointer];syncDirty();}","notice('Download requested for '+file);")]))
+import sys
+sys.path.insert(0,str(root.parent/"src-tauri"))
+from multitrack import stage
+stage(site)
 write("DEPENDENCIES.json",json.dumps({"npm":json.loads((root/"package-lock.json").read_text())["packages"],
     "rustLock":(root/"Cargo.lock").read_text(),"native":{"opus":"ddbe48383984d56acd9e1ab6a090c54ca6b735a6","rnnoise":"2e3c812c62c32b3ac486c3cd4f4894e6f57d45fd","rubberband":"1d95888bec3ae0a17c0c4af791810d5a63f6bc35"}},indent=2))
 assets=sorted(p.name for p in site.iterdir() if p.suffix not in (".txt",".json"))
@@ -67,7 +71,7 @@ write("sw.js","const ASSETS="+json.dumps(assets)+",REVISION='"+ident+"';\n"+work
 print("PASS staged offline assets",len(assets),ident)
 out=root/"packages"
 out.mkdir(exist_ok=True)
-with ZipFile(out/"Wavecut-1.3.0-preview2-Web.zip","w",ZIP_DEFLATED,compresslevel=7) as z:
+with ZipFile(out/"Wavecut-1.3.0-preview3-Web.zip","w",ZIP_DEFLATED,compresslevel=7) as z:
     for file in site.iterdir():z.write(file,"Wavecut-Web/"+file.name)
     z.write(root/"README.md","README.md")
     z.write(root/"serve.py","serve.py")

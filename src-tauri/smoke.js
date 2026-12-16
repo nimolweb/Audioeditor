@@ -128,6 +128,13 @@
     check(lengthFrames===96000 && tags.title==='សាកល្បង', 'theme preserves edit');
     load({name:'test.wavecut',part:parts[0],positions:[10,20,0],tags});
     check(start===10 && end===20 && cursor===0, 'zero cursor on session load');
+    const beforeMix=lengthFrames;
+    Multi.enter();await Multi.action('from');await Multi.action('fold',0);
+    check($$('.mtRow').length===2 && $('.mtRow').offsetHeight===68 && $$('.mtRow')[1].offsetHeight===176,'track height');
+    await Multi.action('solo',1);await Multi.action('mute',0);
+    check($('.mtRow [data-m=mute]').getAttribute('aria-pressed')==='true','mixer');
+    await Multi.action('undo');await Multi.action('redo');Multi.leave();
+    check(lengthFrames===beforeMix,'single-track preserved');
     await finish('PASS');
   } catch (error) {
     await finish('FAIL '+String(error.message||error));

@@ -15,7 +15,7 @@ use wavecut_desktop::{editor::{Editor, Files}, protocol::{Op, Status}};
 #[derive(Default)]
 struct Grants {
     startup: Option<PathBuf>,
-    drop: Option<(u32, PathBuf)>,
+    drop: Option<(u32, Vec<PathBuf>)>,
     counter: u32,
 }
 
@@ -33,6 +33,15 @@ impl Files for Dialogs<'_> {
         FileDialog::new().set_parent(self.1).set_title("Open audio or a Wavecut session")
             .add_filter("Audio and sessions", extensions).pick_file()
     }
+    fn open_tracks(&mut self, extensions: &[&str]) -> Vec<PathBuf> {
+        FileDialog::new().set_parent(self.1).set_title("Add audio tracks or open a project")
+            .add_filter("Audio and projects", extensions).pick_files().unwrap_or_default()
+    }
+    fn take_tracks(&mut self, id: u32) -> Vec<PathBuf> {
+        let Ok(mut grants) = self.0.grants.lock() else { return vec![]; };
+        if grants.drop.as_ref().map(|d| d.0) != Some(id) { return vec![]; }
+        grants.drop.take().map(|(_, paths)| paths).unwrap_or_default()
+    }
     fn save(&mut self, name: &str, extension: &str) -> Option<PathBuf> {
         FileDialog::new().set_parent(self.1).set_file_name(name)
             .add_filter(extension.to_uppercase(), &[extension]).save_file()
@@ -41,7 +50,7 @@ impl Files for Dialogs<'_> {
         let mut grants = self.0.grants.lock().ok()?;
         match drop_id {
             None => grants.startup.take(),
-            Some(id) if grants.drop.as_ref()?.0 == id => grants.drop.take().map(|(_, p)| p),
+            Some(id) if grants.drop.as_ref()?.0 == id && grants.drop.as_ref()?.1.len() == 1 => grants.drop.take()?.1.pop(),
             _ => None,
         }
     }
@@ -227,13 +236,14 @@ pub fn run() {
             let target = window.clone();
             window.on_webview_event(move |event| {
                 if let WebviewEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
-                    if paths.len() != 1 { return; }
+                    if paths.is_empty() || paths.len() > 64 { return; }
                     let Ok(mut grants) = state.grants.lock() else { return; };
                     let Some(id) = grants.counter.checked_add(1) else { return; };
                     grants.counter = id;
-                    grants.drop = Some((id, paths[0].clone()));
+                    grants.drop = Some((id, paths.clone()));
                     drop(grants);
-                    let _ = target.eval(format!("WavecutDesktop.drop({id})"));
+                    let count = paths.len();
+                    let _ = target.eval(format!("WavecutDesktop.drop({id},{count})"));
                 }
             });
             Ok(())

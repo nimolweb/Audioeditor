@@ -3,7 +3,7 @@
 // chrome.webview inside Tauri, so the bootstrap must select Tauri explicitly.
 const WavecutDesktop = (() => {
   let receive, pendingDrop, tail = Promise.resolve(), generation = 0;
-  const jobs = new Set(['effect','open','demo','drop','startup','export','save','recFinish']);
+  const jobs = new Set(['effect','open','openTracks','dropTracks','demo','drop','startup','export','save','recFinish']);
   const invoke = (command, {message}) => {
     if (message.op === 'drop') {
       if (!pendingDrop) throw new Error('Drop the file again.');
@@ -33,8 +33,12 @@ const WavecutDesktop = (() => {
   return Object.freeze({
     transport,
     progress(seq, percent) { receive({seq, percent}); },
-    async drop(grant) {
+    async drop(grant, count=1) {
       if (pendingDrop || busy || recording || $('#modal').open) return;
+      if (typeof Multi !== 'undefined' && (Multi.active || count>1)) {
+        try { await Multi.importFiles(null,grant); } catch(error){showError(error);}
+        return;
+      }
       pendingDrop = grant;
       try { await act('drop'); }
       catch (error) { showError(error); }

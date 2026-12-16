@@ -40,6 +40,8 @@ pub enum Op {
     },
     Demo {},
     Open {},
+    OpenTracks {},
+    DropTracks { grant: u32 },
     Startup {},
     Drop { grant: u32 },
     Save { parts: Vec<Slice>, name: String, tags: CodecTags, positions: [u64; 3] },
@@ -52,7 +54,7 @@ pub enum Op {
 impl Op {
     pub fn job(&self) -> bool {
         matches!(self, Self::Snapshot { .. } | Self::Recover {} | Self::RecFinish {} | Self::Effect { .. } | Self::Demo {} |
-            Self::Open {} | Self::Startup {} | Self::Drop { .. } | Self::Save { .. } | Self::Export { .. })
+            Self::Open {} | Self::OpenTracks {} | Self::DropTracks { .. } | Self::Startup {} | Self::Drop { .. } | Self::Save { .. } | Self::Export { .. })
     }
 
     pub fn parse(message: &str) -> Result<(Option<u32>, Self), &'static str> {

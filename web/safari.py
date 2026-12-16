@@ -66,6 +66,9 @@ try:
       if(decoded.length!==192000||!decoded.every(Number.isFinite)||!decoded.some(x=>Math.abs(x)>.01)||
           output.meta.tags.title!=='សាកល្បង')throw Error('Opus reimport');
       result.push(['mono Opus',decoded.length/2]);
+      Multi.enter();await Multi.action('from');await Multi.action('fold',0);
+      if(document.querySelectorAll('.mtRow').length!==2||document.querySelector('.mtRow').offsetHeight!==68)throw Error('Multitrack');
+      Multi.leave();if(lengthFrames!==96000)throw Error('Single-track session');
       return result;
     })().then(done,e=>done({error:e.message}));
     """

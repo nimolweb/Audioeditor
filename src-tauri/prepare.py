@@ -68,6 +68,8 @@ def prepare(mac):
         if mac:
             text = text.replace("Ctrl+", "Cmd+").replace("Ctrl +", "Cmd +")
         (OUT / name).write_text(text, encoding="utf-8")
+    from multitrack import stage
+    stage(OUT)
     # The source ICO already contains a complete 256px RGBA PNG.
     icons = ROOT / "icons"
     icons.mkdir(exist_ok=True)

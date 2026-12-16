@@ -19,6 +19,12 @@ const INPUT_TYPES: &[&str] = &[
 
 pub trait Files {
     fn open(&mut self, extensions: &[&str]) -> Option<PathBuf>;
+    fn open_tracks(&mut self, extensions: &[&str]) -> Vec<PathBuf> {
+        self.open(extensions).into_iter().collect()
+    }
+    fn take_tracks(&mut self, id: u32) -> Vec<PathBuf> {
+        self.take_grant(Some(id)).into_iter().collect()
+    }
     fn save(&mut self, name: &str, extension: &str) -> Option<PathBuf>;
     fn take_grant(&mut self, drop_id: Option<u32>) -> Option<PathBuf>;
 }
@@ -224,6 +230,22 @@ impl Editor {
                 let sample = self.scratch.path().join("Practice.flac");
                 io(fs::write(&sample, include_bytes!("../../app/Practice.flac")))?;
                 return self.import(&sample, ct);
+            }
+            Op::OpenTracks {} | Op::DropTracks { .. } => {
+                let paths = match op {
+                    Op::DropTracks { grant } => files.take_tracks(grant),
+                    _ => files.open_tracks(INPUT_TYPES),
+                };
+                if paths.len() > 64 || self.last.checked_add(paths.len() as u32).is_none() {
+                    return Err(Error::Limit);
+                }
+                // The UI releases any partially registered clips on error.
+                let mut result = Vec::with_capacity(paths.len());
+                for path in paths {
+                    ct.check()?;
+                    result.push(self.import(&path, ct)?);
+                }
+                return Ok(Value::Array(result));
             }
             Op::Open {} | Op::Startup {} | Op::Drop { .. } => {
                 let selected = match op {
