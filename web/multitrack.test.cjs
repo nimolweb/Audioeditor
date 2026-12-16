@@ -6,10 +6,17 @@ module.exports=async function verifyMix(page,engine){
   await page.locator('#mtSwitch').click();
   assert.equal(await lanes.count(),1);
   await button('from').click();await button('from').click();assert.equal(await lanes.count(),3);
+  await page.waitForFunction(()=>document.querySelectorAll('.mtClip canvas[data-key]').length===3);
   const grip=lanes.first().locator('.mtResize'),box=await grip.boundingBox();
   await page.mouse.move(box.x+85,box.y+4);
   await page.mouse.down();await page.mouse.move(box.x+85,box.y-44,{steps:5});await page.mouse.up();
-  const heights=()=>lanes.evaluateAll(rows=>rows.map(r=>r.offsetHeight));
+  // WebKit can dispatch the final pointerup after the mouse promise resolves.
+  // Measure the current rows on the same frame, never detached handles.
+  const heights=async()=>{
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll('.mtRow'),r=>r.offsetHeight).join(',')==='128,176,176')
+      .catch(async e=>{console.error(engine,'resize',await page.evaluate(()=>Array.from(document.querySelectorAll('.mtRow'),r=>[r.style.height,r.offsetHeight])));throw e;});
+    return page.evaluate(()=>Array.from(document.querySelectorAll('.mtRow'),r=>r.offsetHeight));
+  };
   assert.deepEqual(await heights(),[128,176,176]);
   const middle=lanes.nth(1);
   await middle.locator('input[data-field=name]').fill('សំឡេង');await middle.locator('input[data-field=name]').press('Tab');
@@ -22,7 +29,7 @@ module.exports=async function verifyMix(page,engine){
   rect=await cells.nth(1).boundingBox();
   await page.mouse.move(rect.x+24,rect.y+11);await page.mouse.down();
   await page.mouse.move(rect.x+80,rect.y+11,{steps:5});await page.mouse.up();
-  assert.ok(parseFloat(await cells.nth(1).evaluate(e=>e.style.left))>rect.width+5);
+  await page.waitForFunction(w=>parseFloat(document.querySelectorAll('.mtClip')[1].style.left)>w,rect.width+5);
   await button('undo').click();await button('redo').click();
   await button('theme').click();await button('theme').click();
   await middle.locator('[data-m=fx]').click();

@@ -8,7 +8,15 @@ Each edit or decoded file can use 96 MiB of stereo PCM at 48 kHz, approximately 
 
 For a development checkout use Rust with the wasm32-unknown-unknown target, Emscripten, Git, Node and Python 3. From web run npm ci --ignore-scripts, python3 deps.py, cargo build --locked --release --target wasm32-unknown-unknown, node verify.cjs and python3 build.py. The pinned package graph is included in DEPENDENCIES.json. This private preview has not been cleared for redistribution.
 
-## Preview 2 device check
+## Multitrack editing in Preview 3
+
+Choose Multitrack in the header. An open single-track edit becomes the first track when you enter for the first time. Add audio can select several local files at once. Drag clips horizontally to position them or vertically to move them between tracks. Click inside a clip and press S to split it. Use the bottom edge of a track to adjust its height, or focus that edge and use the arrow keys. Double-click the edge to restore the default height.
+
+Save project downloads a .wavecut file with all placed audio, names, clip offsets, track heights, pan, volume, solo and mute flags. Use Add audio to reopen a project on its own. Check the downloaded file before closing. Single-track browser storage is separate. Previous Wavecut versions lack the multitrack layout and may show the saved audio end to end. Reopen multitrack projects in Preview 3.
+
+Export mix writes one stereo file from the audible tracks. If the peak display shows clipping, lower track volumes before exporting. Track effects apply to the clips individually and can be undone until you close the project. Only the current edit goes into a saved project. In the browser, the combined project audio must fit within 96 MiB to save, and the mix including silent gaps must fit within 96 MiB to export. Use the desktop version for longer projects.
+
+## Device check
 
 Choose Tools → Check audio devices. Start at low volume. Use Left and Right to check the default output. Click Test for 3 seconds and speak to check the microphone. A meter shows the input peak. Closing the panel or hiding the tab stops the test. The test never puts samples in your project. To verify a real recording, use a new session, record a short spoken phrase, stop and play it back.
 
