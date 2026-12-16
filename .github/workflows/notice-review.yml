@@ -1,0 +1,33 @@
+name: Wavecut private component inventory
+on:
+  push:
+    branches: [development/v1.3.0]
+    paths: ['ci/collect_notices.py','.github/workflows/notice-review.yml','**/Cargo.lock','web/package-lock.json']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: github.repository == 'nimolweb/Audioeditor' && github.ref == 'refs/heads/development/v1.3.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Restore locked metadata without running package scripts
+        run: |
+          cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+          cargo fetch --locked --manifest-path web/Cargo.toml
+          npm ci --prefix web --ignore-scripts --no-audit --no-fund
+      - name: Validate archives and collect package notices
+        run: |
+          python3 ci/collect_notices.py
+          python3 -m zipfile -t notice-review/Wavecut-1.3.0-notices.zip
+          node ci/seal.cjs notice-review
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sealed-notices
+          path: sealed/*.sealed
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
