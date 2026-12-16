@@ -14,15 +14,25 @@ async function rust(message,bytes) {
   if(status===99)throw Error('Audio editor — '+text.decode(result));
   return {status,result};
 }
-async function codec(bytes,args,name) {
+async function codec(bytes,args,name,metadata) {
   importScripts('ffmpeg-core.js');
   const url=new URL('ffmpeg-core.js',location.href).href;
   const ff=await self.createFFmpegCore({mainScriptUrlOrBlob:url+'#'+btoa(JSON.stringify({wasmURL:url.replace(/js$/,'wasm')}))});
   ff.FS.writeFile('input',bytes);
   ff.setTimeout(90000);
-  ff.exec('-v','error','-max_alloc','67108864','-protocol_whitelist','file','-threads','1',...args,name);
+  const sidecar=metadata?['-map_metadata','0','-map_metadata','0:s:a:0','-map_chapters','-1','-f','ffmetadata','tags.txt']:[];
+  ff.exec('-v','error','-max_alloc','67108864','-protocol_whitelist','file','-threads','1',...args,name,...sidecar);
   check(ff.ret===0,'Could not process this audio. Check the file, codec and settings.');
   const data=ff.FS.readFile(name);
+  if(metadata){
+    const tags=ff.FS.readFile('tags.txt');
+    check(tags.length<=1048576,'Audio metadata is too large.');
+    for(const line of text.decode(tags).split(/\r?\n/)){
+      if(line.startsWith('['))break;
+      const row=/^(title|artist|album|track|date|genre|comment)=(.*)$/i.exec(line);
+      if(row)metadata[row[1].toLowerCase()]=row[2].replace(/\\([\\=;#])/g,'$1').slice(0,1024);
+    }
+  }
   check(data.length>0 && data.length<=MAX,'Decoded audio exceeds the 96 MiB limit or is empty.');
   return data;
 }
@@ -33,9 +43,10 @@ async function importFile(bytes,session) {
     const meta=JSON.parse(text.decode(result));
     return {bytes:bytes.slice(8+new DataView(bytes.buffer,bytes.byteOffset).getUint32(4,true)),meta};
   }
+  const tags={};
   const decoded=await codec(bytes,['-format_whitelist','wav,mp3,flac,ogg,mov,mp4,m4a,3gp,3g2,mj2,aac,aiff,asf,matroska,webm',
-    '-i','input','-map','0:a:0','-vn','-sn','-dn','-fs',String(MAX+65536),...raw],'decoded.pcm');
-  return {bytes:decoded};
+    '-i','input','-map','0:a:0','-vn','-sn','-dn','-fs',String(MAX+65536),...raw],'decoded.pcm',tags);
+  return {bytes:decoded,meta:{tags}};
 }
 async function encode(bytes,m) {
   const codecs={wav:'pcm_s16le',wav24:'pcm_s24le',mp3:'libmp3lame',flac:'flac',m4a:'aac',ogg:'libvorbis',opus:'libopus'};

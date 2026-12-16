@@ -21,6 +21,8 @@ async function verify(browserName,port){
     const context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:800}});
     const page=await context.newPage();
     page.setDefaultTimeout(12000);
+    const watchdog=setTimeout(()=>{console.error('TIMEOUT',browserName);browser.close();},135000);
+    watchdog.unref();
     console.log('BEGIN',browserName,browser.version());
     page.on('console',m=>{if(m.type()==='error')console.log(browserName,'console',m.text().slice(0,220));});
     page.on('pageerror',e=>{console.log(browserName,'page error',e.message);errors.push(e.message);});
@@ -82,7 +84,29 @@ async function verify(browserName,port){
         console.log('PASS',browserName,'effect',key,result);
       }catch(e){console.log('FAIL',browserName,key,e.message.slice(0,270));errors.push(key);}
     }
-    for(const fmt of full?['wav','wav24','mp3','flac','m4a','ogg','opus','save']:['wav','save']){
+    // Test every encoder independently of the browser's multi-download policy.
+    if(full)for(const format of ['wav','wav24','mp3','flac','m4a','ogg','opus']){
+      try {
+        const frames=await page.evaluate(async format=>{
+          const execute=(message,bytes)=>new Promise((resolve,reject)=>{
+            const w=new Worker('worker.js');
+            const t=setTimeout(()=>{w.terminate();reject(Error('Worker timeout'));},20000);
+            w.onmessage=({data})=>{clearTimeout(t);w.terminate();if(data.error)reject(Error(data.error));else resolve(data.bytes);};
+            w.onerror=e=>{clearTimeout(t);w.terminate();reject(Error(e.message));};
+            w.postMessage({message,bytes},[bytes.buffer]);
+          });
+          const source=await rpc('pcm',{parts});
+          const bytes=await execute({op:'export',format,rate:48000,channels:2,bitrate:128,tags},new Uint8Array(source.buffer));
+          const decoded=await execute({op:'decode'},bytes);
+          const out=new Float32Array(decoded.buffer);
+          if(!out.every(Number.isFinite)||!out.some(x=>Math.abs(x)>.01))throw Error('Invalid decoded audio');
+          return out.length/2;
+        },format);
+        assert.ok(Math.abs(frames-96000)<=4800);
+        console.log('PASS codec',format,frames);
+      }catch(e){console.log('FAIL codec',format,e.message);errors.push(format);}
+    }
+    for(const fmt of ['wav','save']){
       try {
         const wait=page.waitForEvent('download',{timeout:12000}).catch(()=>null);
         await page.evaluate(fmt=>rpc(fmt==='save'?'save':'export',{parts,positions:[start,end,cursor],tags,name:'Test.wav',format:fmt,channels:2,rate:48000,bitrate:128}),fmt);
@@ -97,7 +121,7 @@ async function verify(browserName,port){
         assert.equal(reopened[0],download.suggestedFilename());
         assert.ok(Math.abs(reopened[1]-96000)<=4800);
         if(fmt==='save')assert.equal(reopened[2],'សាកល្បង');
-        await page.evaluate(()=>act('localOpen'));
+        await page.evaluate(async()=>{load(null);await act('localOpen');});
         console.log('PASS',browserName,'roundtrip',fmt);
       }catch(e){console.log('FAIL',browserName,fmt,e.message.slice(0,270));errors.push(fmt);
         await page.evaluate(async()=>{if($('#modal').open)$('#modal').close();load(null);await act('localOpen');});}
@@ -127,7 +151,7 @@ async function verify(browserName,port){
     });
     console.log('PASS',browserName,'offline reload and edit at 960x680');
     assert.deepEqual(errors,[]);
-    console.log('PASS browser',browserName,browser.version());
+    clearTimeout(watchdog);console.log('PASS browser',browserName,browser.version());
   }finally{await browser.close();}
 }
 server.listen(0,'127.0.0.1',async()=>{

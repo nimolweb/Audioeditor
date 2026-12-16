@@ -1,7 +1,7 @@
 'use strict';
 const WavecutWeb=(()=>{
   const clips=new Map(), MiB=1024**2, max=96*MiB, quota=192*MiB;
-  let id=0, used=0, active, pending, take=null, dirty=false;
+  let id=0, used=0, active, take=null, dirty=false;
   function require(ok,message){if(!ok)throw Error(message);}
   function limit(n){require(Number.isSafeInteger(n)&&n>=0&&n<=max,'Limit per edit is 96 MiB of stereo audio (4 min 22 s). Select a shorter region.');}
   function register(bytes){
@@ -114,7 +114,7 @@ const WavecutWeb=(()=>{
         const result=await pack({parts,tags,positions:[start,end,cursor]});
         const estimate=await navigator.storage?.estimate?.();
         if(estimate?.quota)require(result.bytes.length<=estimate.quota-estimate.usage,'There is not enough browser storage. Download a session instead.');
-        await storage(new Blob([result.bytes]));
+        await storage(result.bytes.buffer);
       });
       saved=timeline[pointer];syncDirty();notice('Saved in this browser. Clearing site data removes this copy.');
     }else if(confirm('Remove the saved browser copy?')){
