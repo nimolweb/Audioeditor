@@ -1,0 +1,46 @@
+name: Wavecut Tauri desktop
+on:
+  push:
+    branches: [development/v1.3.0]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    if: github.repository == 'nimolweb/Audioeditor' && github.ref == 'refs/heads/development/v1.3.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Resolve native dependency graph and record candidate checksums
+        working-directory: src-tauri
+        run: |
+          cargo generate-lockfile
+          python3 - <<'PY'
+          import base64, gzip, hashlib, pathlib, textwrap
+          data = pathlib.Path("Cargo.lock").read_bytes()
+          print("lock-sha256", hashlib.sha256(data).hexdigest())
+          for line in textwrap.wrap(base64.b64encode(gzip.compress(data)).decode(), 1500):
+              print("lock-chunk", line)
+          PY
+      - name: Exercise typed effect controls
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Inventory macOS runtime candidates without executing them
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import hashlib, io, json, urllib.request, zipfile
+          for package in ["imageio-ffmpeg/0.6.0", "pyrnnoise/0.4.6"]:
+              index = json.load(urllib.request.urlopen(f"https://pypi.org/pypi/{package}/json", timeout=30))
+              for item in index["urls"]:
+                  if "macosx" not in item["filename"]: continue
+                  digest = item["digests"]["sha256"]
+                  print("wheel", item["filename"], digest)
+                  data = urllib.request.urlopen(item["url"], timeout=60).read()
+                  assert hashlib.sha256(data).hexdigest() == digest
+                  with zipfile.ZipFile(io.BytesIO(data)) as z:
+                      for f in z.infolist():
+                          if f.file_size > 100000:
+                              print("member", f.filename, hashlib.sha256(z.read(f)).hexdigest())
+          PY
