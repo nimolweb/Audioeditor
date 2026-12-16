@@ -48,6 +48,23 @@
     for (let c=0;c<2;c++) {
       check(played.getChannelData(c).every((x,i)=>Math.abs(x-data[2*i+c])<1e-6),'offline playback');
     }
+    // Run the actual playback scheduler against an offline destination. No
+    // speaker or microphone is required on a headless machine.
+    const savedInit=initAudio, savedMonitor=monitor;
+    const testContext=new OfflineAudioContext(2,12288,RATE);
+    try {
+      ctx=testContext; out=ctx.createGain(); out.connect(ctx.destination);
+      initAudio=async()=>{};monitor=()=>{};
+      await play(selection);
+      for (let i=0;i<200 && running && running.when===null;i++)
+        await new Promise(resolve=>setTimeout(resolve,10));
+      check(running && running.nodes.size===1,'scheduler');
+      const rendered=await ctx.startRendering();
+      for (let c=0;c<2;c++)
+        check(rendered.getChannelData(c).slice(1200,9392).every((x,i)=>Math.abs(x-data[2*i+c])<1e-5),'scheduled channel');
+    } finally {
+      stop(false);initAudio=savedInit;monitor=savedMonitor;ctx=out=null;
+    }
     const result = await rpc('effect',{effect:'reverse',parts:selection,args:[]});
     replace('Reverse',start,end,[result]);
     const reversed = floats(await rpc('pcm',{parts:[result]}));
@@ -60,6 +77,14 @@
     await rpc('recBlock',{data:base64(data.slice(0,16384).buffer)});
     const recorded = await rpc('recFinish');
     check(recorded.length===8192,'capture');
+    const captured=floats(await rpc('pcm',{parts:[recorded]}));
+    check(captured.every((x,i)=>x===data[i]),'recorded samples');
+    await rpc('recStart');
+    await rpc('recBlock',{data:base64(data.slice(0,2048).buffer)});
+    await rpc('recCancel');
+    let discarded=false;
+    try {await rpc('recFinish');} catch {discarded=true;}
+    check(discarded,'discard capture');
     let rejected=false;
     try { await rpc('open',{path:'forbidden'}); } catch { rejected=true; }
     check(rejected, 'renderer path');

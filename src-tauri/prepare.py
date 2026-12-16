@@ -44,6 +44,9 @@ def prepare(mac):
             text += "\n" + (ROOT / "recovery.js").read_text(encoding="utf8")
             # A saved cursor at frame zero is valid even when a selection starts later.
             text = replace_once(text, "clamp(+pos[2]||start,0,n)", "clamp(+(pos[2]??start),0,n)")
+        if name == "effects.js":
+            # A lossy export cannot replace a full project save.
+            text = replace_once(text, "if(!partial){saved=timeline[pointer];syncDirty();}", "")
         if name == "ui.js":
             text = replace_once(text, "if(open)dispatch('startup');", "if(open)dispatch('startup');else return DesktopRecovery.offer();")
             text = replace_once(text, "['url','classic','modern','updates']", "['classic','modern']")

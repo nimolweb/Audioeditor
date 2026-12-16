@@ -170,13 +170,36 @@ impl Desktop {
     }
 }
 
+fn runtime_directory() -> std::io::Result<PathBuf> {
+    let bin = std::env::current_exe()?;
+    let folder = bin.parent().ok_or(std::io::ErrorKind::NotFound)?;
+    #[cfg(target_os="macos")]
+    if folder.ends_with("Contents/MacOS") {
+        return Ok(folder.parent().unwrap().join("Resources/runtime"));
+    }
+    Ok(folder.join("runtime"))
+}
+
+fn verify_runtime() -> Result<(), AudioError> {
+    use wavecut_desktop::runtime;
+    let runtime = runtime_directory().map_err(|_| AudioError::Io)?;
+    let _voice = runtime::Voice::open(&runtime)?;
+    let ff = runtime::ffmpeg(&runtime)?;
+    let ok = std::process::Command::new(ff).args(["-hide_banner","-version"])
+        .output().map_err(|_| AudioError::Io)?.status.success();
+    if ok { Ok(()) } else { Err(AudioError::Processing) }
+}
+
 pub fn run() {
+    if std::env::args_os().nth(1).is_some_and(|s| s == "--verify-runtime") {
+        std::process::exit(if verify_runtime().is_ok() {0} else {1});
+    }
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![wavecut_request])
         .setup(|app| {
             let cache = app.path().app_cache_dir()?;
             std::fs::create_dir_all(&cache)?;
-            let runtime = std::env::current_exe()?.parent().ok_or("Missing app directory")?.join("runtime");
+            let runtime = runtime_directory()?;
             let editor = Editor::new(&cache, runtime).map_err(describe)?;
             let startup = std::env::args_os().nth(1).map(PathBuf::from).filter(|p| p.is_absolute());
             let state = Arc::new(Desktop {
