@@ -20,6 +20,8 @@ async function verify(browserName,port){
   try{
     const context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:800}});
     const page=await context.newPage();
+    page.setDefaultTimeout(12000);
+    console.log('BEGIN',browserName,browser.version());
     page.on('console',m=>{if(m.type()==='error')console.log(browserName,'console',m.text().slice(0,220));});
     page.on('pageerror',e=>{console.log(browserName,'page error',e.message);errors.push(e.message);});
     page.on('dialog',d=>d.accept());
@@ -34,6 +36,9 @@ async function verify(browserName,port){
         if(classicView()!==(a==='classic'))throw Error('Theme');
         await drawWave();
       }
+    });
+    if(full)errors.push(...await require('./parity.cjs')(page));
+    await page.evaluate(async()=>{
       start=cursor=120000;end=216000;
       await act('cut');await act('paste');
       await act('trim');await act('undo');await act('redo');
@@ -85,9 +90,7 @@ async function verify(browserName,port){
         assert.ok(download);
         const file=await download.path();
         assert.ok(fs.statSync(file).size>128);
-        const chooser=page.waitForEvent('filechooser');
-        await page.locator('header [data-act=open]').click();
-        const picker=await chooser;
+        const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('header [data-act=open]').click()]);
         await picker.setFiles({name:download.suggestedFilename(),mimeType:'application/octet-stream',buffer:fs.readFileSync(file)});
         await page.waitForFunction(()=>!busy,{},{timeout:15000});
         const reopened=await page.evaluate(()=>[docName,lengthFrames,tags.title]);
@@ -97,7 +100,7 @@ async function verify(browserName,port){
         await page.evaluate(()=>act('localOpen'));
         console.log('PASS',browserName,'roundtrip',fmt);
       }catch(e){console.log('FAIL',browserName,fmt,e.message.slice(0,270));errors.push(fmt);
-        await page.evaluate(async()=>{if($('#modal').open)$('#modal').close();await act('localOpen');});}
+        await page.evaluate(async()=>{if($('#modal').open)$('#modal').close();load(null);await act('localOpen');});}
     }
     if(full){
       await page.locator('#transport [data-act=record]').click();
@@ -112,8 +115,8 @@ async function verify(browserName,port){
         if(!$('#plot').width||!$('#plot').height||document.documentElement.scrollWidth>innerWidth+2)throw Error('Small window '+a);
       }
     });
-    await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
-    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    await page.waitForFunction(()=>navigator.serviceWorker?.controller,null,{timeout:15000});
+    console.log('PASS',browserName,'service worker ready');
     await context.setOffline(true);
     await page.reload({waitUntil:'load',timeout:15000});
     await page.evaluate(async()=>{
