@@ -95,7 +95,7 @@ async fn wavecut_request(
             #[cfg(feature = "native-smoke")]
             if name.starts_with("WAVECUT-TEST-") {
                 println!("{name}");
-                window.app_handle().exit(if name == "WAVECUT-TEST-PASS" { 0 } else { 1 });
+                window.close().map_err(|_| CLOSED)?;
                 return Ok(Value::Null);
             }
             let title = if name.is_empty() { "Wavecut".into() } else { format!("{name}  —  Wavecut") };

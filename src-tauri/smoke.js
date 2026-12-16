@@ -14,6 +14,10 @@
     await openFile('demo');
     check(lengthFrames > 480000, 'demo');
     const original = lengthFrames;
+    check(!allowed('url') && !allowed('updates'), 'disabled network controls');
+    const shortcut = $('#edit [data-act=undo]').title.startsWith('Undo (Cmd+') ? 'metaKey' : 'ctrlKey';
+    document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'a', [shortcut]:true, bubbles:true}));
+    check(start === 0 && end === original, 'select all shortcut');
     for (const theme of ['classic','modern']) {
       await act(theme);
       check(classicView() === (theme === 'classic'), theme);
@@ -26,6 +30,21 @@
     const selection = segment(parts,start,end);
     const data = floats(await rpc('pcm',{parts:selection}));
     check(data.length === 192000 && data.some(x=>Math.abs(x)>0.01), 'speech');
+    // Verify Web Audio channel reconstruction without playing audio to a device.
+    const offline = new OfflineAudioContext(2,8192,RATE);
+    const buffer = offline.createBuffer(2,8192,RATE);
+    for (let c=0;c<2;c++) {
+      const channel = buffer.getChannelData(c);
+      for(let i=0;i<8192;i++) channel[i] = data[2*i+c];
+    }
+    const source = offline.createBufferSource();
+    source.buffer = buffer;
+    source.connect(offline.destination);
+    source.start();
+    const played = await offline.startRendering();
+    for (let c=0;c<2;c++) {
+      check(played.getChannelData(c).every((x,i)=>Math.abs(x-data[2*i+c])<1e-6),'offline playback');
+    }
     const result = await rpc('effect',{effect:'reverse',parts:selection,args:[]});
     replace('Reverse',start,end,[result]);
     const reversed = floats(await rpc('pcm',{parts:[result]}));

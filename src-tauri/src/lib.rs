@@ -7,3 +7,5 @@ pub mod protocol;
 pub mod editor;
 #[cfg(target_os = "macos")]
 mod stretch;
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod quality;

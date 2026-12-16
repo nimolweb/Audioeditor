@@ -30,3 +30,13 @@ const WavecutDesktop = (() => {
     }
   });
 })();
+
+// Reloading the bundled document would orphan unsaved edits and the capture.
+if (typeof window.addEventListener === 'function') {
+  window.addEventListener('keydown', event => {
+    if (event.key === 'F5' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+}
