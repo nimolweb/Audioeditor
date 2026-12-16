@@ -9,6 +9,8 @@ mod disk;
 pub use metadata::*;
 #[cfg(not(target_arch = "wasm32"))]
 pub use disk::{MAX_DISK_FRAMES,NativeEffects};
+#[cfg(not(target_arch = "wasm32"))]
+pub use disk::codecs::{AudioFormat, CodecTags, EncodeOptions, LocalCodecs};
 pub use pcm::*;
 pub use session::*;
 

@@ -88,4 +88,19 @@ jobs:
           if ($LASTEXITCODE) { throw 'Voice comparison failed' }
           if (@($evidence -match 'PASS voice .* max_abs_error=').Count -ne 24) { throw 'Expected 24 voice comparisons' }
           if (@($evidence -match 'PASS voice quality').Count -ne 2) { throw 'Expected speech measurements on both stores' }
+      - name: Compare seven local codecs in both directions and interrupt active FFmpeg
+        run: |
+          $env:WAVECUT_FFMPEG = (Resolve-Path deps\ffmpeg.exe).Path
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $compiler /nologo /optimize+ /platform:x64 /out:work\CodecGolden.exe /reference:System.Web.Extensions.dll desktop\Engine.cs desktop\VoiceCleaner.cs tests\CodecGolden.cs
+          if ($LASTEXITCODE) { throw 'Codec fixture compilation failed' }
+          & .\work\CodecGolden.exe generate work\codec-golden
+          if ($LASTEXITCODE) { throw 'Original codec fixture generation failed' }
+          $env:WAVECUT_CODEC_DIR = (Resolve-Path work\codec-golden).Path
+          cargo test --locked --offline --manifest-path audio-core/Cargo.toml --lib active_ffmpeg_cancel_and_timeout -- --ignored --nocapture | Tee-Object -Variable active
+          if ($LASTEXITCODE -or @($active -match 'PASS ffmpeg active').Count -ne 2) { throw 'Active cancellation or timeout failed' }
+          cargo test --locked --offline --manifest-path audio-core/Cargo.toml --test windows_codecs -- --ignored --nocapture | Tee-Object -Variable codecs
+          if ($LASTEXITCODE -or @($codecs -match 'PASS codec parity').Count -ne 14) { throw 'Rust codec parity failed' }
+          & .\work\CodecGolden.exe verify work\codec-golden | Tee-Object -Variable reopened
+          if ($LASTEXITCODE -or @($reopened -match 'PASS codec C# reopens').Count -ne 14) { throw 'Original engine reopen failed' }
       # Fixtures remain on the ephemeral runner, no artifact upload or publication.

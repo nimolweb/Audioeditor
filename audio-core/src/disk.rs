@@ -27,7 +27,8 @@ impl DiskRoot {
         let parent=io(fs::canonicalize(parent))?;
         for _ in 0..64 {
             let path=parent.join(name("pcm"));
-            let mut b=fs::DirBuilder::new();
+            let mut builder = fs::DirBuilder::new();
+            let b = &mut builder;
             #[cfg(unix)]
             b.mode(0o700);
             match b.create(&path){
@@ -168,22 +169,7 @@ impl NativeEffects {
         }){
             Ok(v)=>v,Err(_)=>{let _=child.kill();let _=child.wait();return Err(AudioError::Io);}
         };
-        let start=Instant::now();
-        let status=loop{
-            if let Err(e)=ct.check(){break Err(e);}
-            if start.elapsed()>=self.timeout{break Err(AudioError::Timeout);}
-            match child.try_wait(){
-                Ok(Some(s))=>break if s.success(){Ok(())}else{Err(AudioError::Processing)},
-                Ok(None)=>{},
-                Err(_)=>break Err(AudioError::Io),
-            }
-            if worker.is_finished(){
-                // EOF or a bounded-output rejection; reap the process without waiting indefinitely.
-                // EOF can precede process exit, so keep polling until the time limit.
-            }
-            thread::sleep(Duration::from_millis(10));
-        };
-        if status.is_err(){let _=child.kill();let _=child.wait();}
+        let status = wait_checked(&mut child, self.timeout, ct, || Ok(()));
         let result=worker.join().map_err(|_|AudioError::Processing)?;
         // Preserve a specific output-budget error over the expected broken-pipe exit.
         if matches!(result,Err(AudioError::Limit)){return Err(AudioError::Limit);}
@@ -193,4 +179,36 @@ impl NativeEffects {
         if len==0||len%8!=0{return Err(AudioError::InvalidPcm);}
         store.insert_pcm_reader(file,len,ct)
     }
+}
+
+#[path = "codecs.rs"]
+pub(crate) mod codecs;
+
+// Both native effects and codecs wait here. On error the child must be reaped
+// before the caller releases temporary files, especially on Windows.
+fn wait_checked(
+    child: &mut std::process::Child,
+    timeout: Duration,
+    ct: &CancelToken,
+    mut check: impl FnMut() -> AudioResult<()>,
+) -> AudioResult<()> {
+    let start = Instant::now();
+    let result = (|| loop {
+        ct.check()?;
+        if start.elapsed() >= timeout {
+            return Err(AudioError::Timeout);
+        }
+        check()?;
+        if let Some(status) = io(child.try_wait())? {
+            ct.check()?;
+            check()?;
+            return if status.success() { Ok(()) } else { Err(AudioError::Processing) };
+        }
+        thread::sleep(Duration::from_millis(10));
+    })();
+    if result.is_err() {
+        let _ = child.kill();
+        io(child.wait())?;
+    }
+    result
 }
