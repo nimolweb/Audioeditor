@@ -19,6 +19,11 @@ pub enum Status { Dirty, Clean }
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Op {
     Ready {},
+    CheckRecovery {},
+    Recover {},
+    ForgetRecovery {},
+    ClearSnapshot {},
+    Snapshot { parts: Vec<Slice>, tags: CodecTags, positions: [u64;3] },
     State { name: Option<String>, data: Status },
     Cancel {},
     UpdateInfo {},
@@ -46,7 +51,7 @@ pub enum Op {
 
 impl Op {
     pub fn job(&self) -> bool {
-        matches!(self, Self::RecFinish {} | Self::Effect { .. } | Self::Demo {} |
+        matches!(self, Self::Snapshot { .. } | Self::Recover {} | Self::RecFinish {} | Self::Effect { .. } | Self::Demo {} |
             Self::Open {} | Self::Startup {} | Self::Drop { .. } | Self::Save { .. } | Self::Export { .. })
     }
 

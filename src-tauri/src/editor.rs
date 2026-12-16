@@ -30,6 +30,7 @@ pub struct Editor {
     recording: Option<(File, u64)>,
     runtime: PathBuf,
     // Drop PCM and recording files before removing their private parent.
+    recovery: crate::recovery::Recovery,
     scratch: tempfile::TempDir,
 }
 
@@ -90,7 +91,7 @@ fn suggestion(name: &str, ext: &str) -> String {
 
 impl Editor {
     pub fn new(parent: &Path, runtime: PathBuf) -> Result<Self> {
-        let scratch = io(tempfile::Builder::new().prefix("wavecut-").tempdir_in(parent))?;
+        let scratch = io(tempfile::Builder::new().prefix(crate::recovery::PREFIX).tempdir_in(parent))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -98,7 +99,7 @@ impl Editor {
         }
         Ok(Self {
             store: PcmStore::new_disk(scratch.path(), MAX_DISK_FRAMES)?,
-            handles: BTreeMap::new(), last: 0, recording: None, runtime, scratch,
+            handles: BTreeMap::new(), last: 0, recording: None, runtime, recovery: io(crate::recovery::Recovery::new(scratch.path()))?, scratch,
         })
     }
 
@@ -164,6 +165,27 @@ impl Editor {
             return Err(Error::Processing);
         }
         match op {
+            Op::CheckRecovery {} => return Ok(json!(io(self.recovery.scan())?)),
+            Op::ClearSnapshot {} => io(self.recovery.clear())?,
+            Op::ForgetRecovery {} => io(self.recovery.finish(false))?,
+            Op::Recover {} => {
+                if self.last != 0 {return Err(Error::Processing);}
+                let file = self.recovery.previous().ok_or(Error::Io)?;
+                let doc = self.import(&file,ct)?;
+                if let Err(e) = self.recovery.finish(true) {
+                    self.store.release_except(&[])?;
+                    self.handles.clear();
+                    self.last = 0;
+                    return io(Err(e));
+                }
+                return Ok(doc);
+            }
+            Op::Snapshot { parts, tags, positions } => {
+                let parts = self.resolve(parts)?;
+                if self.store.length(&parts)? > MAX_DISK_FRAMES {return Err(Error::Limit);}
+                let meta = SessionMetadata {tags, positions: Some(positions)};
+                self.store.save_session_atomic(&self.recovery.snapshot, &meta, &parts, ct)?;
+            }
             Op::Release { keep } => {
                 if keep.len() > self.handles.len() { return Err(Error::Limit); }
                 let retained = keep.iter().map(|k| self.handles.get(k)

@@ -23,6 +23,9 @@ def prepare(mac):
                  "classic.css", "logo.svg", "logo-blue.svg"):
         shutil.copyfile(APP / name, OUT / name)
     shutil.copyfile(ROOT / "desktop.js", OUT / "desktop.js")
+    protocol = OUT / "platform.js"
+    protocol.write_text(replace_once(protocol.read_text(encoding="utf8"), "ready updateInfo",
+        "ready checkRecovery recover forgetRecovery clearSnapshot snapshot updateInfo"), encoding="utf8")
     for name in ("index.html", "editor.js", "ui.js", "effects.js"):
         text = (APP / name).read_text(encoding="utf-8")
         if name == "index.html":
@@ -37,9 +40,12 @@ def prepare(mac):
             if not marker or not capture.rstrip().endswith("selected()?end:cursor,[clip]);\n}"):
                 raise ValueError("Review changes to the shared capture routines")
             text = shared + (ROOT / "capture.js").read_text(encoding="utf-8")
+            text = replace_once(text, "function syncDirty(){", "function syncDirty(){\n  DesktopRecovery.changed();")
+            text += "\n" + (ROOT / "recovery.js").read_text(encoding="utf8")
             # A saved cursor at frame zero is valid even when a selection starts later.
             text = replace_once(text, "clamp(+pos[2]||start,0,n)", "clamp(+(pos[2]??start),0,n)")
         if name == "ui.js":
+            text = replace_once(text, "if(open)dispatch('startup');", "if(open)dispatch('startup');else return DesktopRecovery.offer();")
             text = replace_once(text, "['url','classic','modern','updates']", "['classic','modern']")
             text = replace_once(text, "function allowed(a){", "function allowed(a){\n  if(a==='url'||a==='updates')return false;")
             text = replace_once(text, "case 'updates':return checkForUpdates();", "case 'updates':return;")

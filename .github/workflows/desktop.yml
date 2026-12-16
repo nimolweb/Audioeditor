@@ -64,7 +64,7 @@ jobs:
         run: python3 tests/compare.py reference
       - name: Verify native controls and local DSP runtime
         run: |
-          cargo test --locked --lib --test parity --quiet -- --nocapture
+          cargo test --locked --lib --test parity --test stability --quiet -- --nocapture
       - name: Measure effects and calibration frequencies
         id: metrics
         run: python3 tests/compare.py summary
