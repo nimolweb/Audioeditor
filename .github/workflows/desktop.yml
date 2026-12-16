@@ -7,6 +7,10 @@ permissions:
 jobs:
   desktop:
     if: github.repository == 'nimolweb/Audioeditor' && github.ref == 'refs/heads/development/v1.3.0'
+    outputs:
+      windows: ${{ steps.metrics.outputs.windows }}
+      intel: ${{ steps.metrics.outputs.intel }}
+      arm: ${{ steps.metrics.outputs.arm }}
     strategy:
       fail-fast: false
       matrix:
@@ -29,9 +33,19 @@ jobs:
       - name: Check architecture and stage pinned tools
         run: |
           rustc -vV
-          python3 restore.py
           python3 prepare.py
           node --test ../tests/platform-adapter.test.cjs desktop.test.cjs
+          node tests/cases.cjs
+      - name: Cache pinned local tools by host and restore script
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            src-tauri/target/debug/runtime/ffmpeg*
+            src-tauri/target/debug/runtime/rnnoise.dll
+          key: tools-${{ matrix.os }}-${{ hashFiles('src-tauri/restore.py','src-tauri/runtime.json') }}
+      - name: Restore and verify dependencies
+        run: |
+          python3 restore.py
           if [[ "$RUNNER_OS" == macOS ]]; then
             file target/debug/runtime/*
             lipo -info target/native/librnnoise.a
@@ -45,12 +59,30 @@ jobs:
             src-tauri/target/debug/build
             src-tauri/target/debug/.fingerprint
           key: wavecut-${{ matrix.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}-1
+      - name: Render the Windows reference with the original C# engine
+        if: runner.os == 'Windows'
+        run: python3 tests/compare.py reference
       - name: Verify native controls and local DSP runtime
         run: |
-          cargo test --lib --locked --quiet -- --nocapture
+          cargo test --locked --lib --test parity --quiet -- --nocapture
+      - name: Measure effects and calibration frequencies
+        id: metrics
+        run: python3 tests/compare.py summary
       - name: Build and exercise the actual native webview
         run: |
           cargo build --locked --features native-smoke --quiet
           python3 check.py
       - name: Verify the normal build without the test harness
         run: cargo build --locked --quiet
+  compare:
+    needs: desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Compare both Mac renders to the certified Windows engine
+        env:
+          MEASUREMENTS: ${{ toJSON(needs.desktop.outputs) }}
+        run: python3 src-tauri/tests/compare.py compare

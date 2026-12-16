@@ -27,3 +27,7 @@ debug = 0
 
 [features]
 native-smoke = []
+
+# Exercise the full runtime digest on every call, including in development.
+[profile.dev.package."sha2:0.10.9"]
+opt-level = 3

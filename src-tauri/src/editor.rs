@@ -12,7 +12,10 @@ use wavecut_audio_core::{
 };
 
 const TIMEOUT: Duration = Duration::from_secs(600);
-const INPUT_TYPES: &[&str] = &["wavecut", "wav", "mp3", "flac", "m4a", "mp4", "ogg", "opus"];
+const INPUT_TYPES: &[&str] = &[
+    "wavecut", "wav", "mp3", "flac", "m4a", "aac", "ogg", "opus",
+    "aif", "aiff", "wma", "webm", "mp4", "mov", "mkv",
+];
 
 pub trait Files {
     fn open(&mut self, extensions: &[&str]) -> Option<PathBuf>;
@@ -120,7 +123,7 @@ impl Editor {
             let len = io(f.metadata())?.len();
             self.store.import_typed_session(f, len, ct)?
         } else {
-            let (part, tags) = self.codecs()?.import(&mut self.store, path, ct)?;
+            let (part, tags) = self.codecs()?.import_desktop(&mut self.store, path, ct)?;
             (SessionMetadata { tags, positions: None }, part)
         };
         Ok(json!({"part":self.register(part),"name":name,"tags":meta.tags,"positions":meta.positions}))

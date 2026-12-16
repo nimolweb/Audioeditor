@@ -203,6 +203,16 @@ impl LocalCodecs {
 
     /// The native host must authorize a stable local regular file.
     pub fn import(&self, store: &mut PcmStore, source: &Path, ct: &CancelToken) -> AudioResult<(Part, CodecTags)> {
+        self.decode(store, source, ct, false)
+    }
+
+    /// The desktop picker also accepts local AAC, AIFF, ASF and Matroska audio.
+    /// Keep the default importer narrow and do not enable playlists or network protocols.
+    pub fn import_desktop(&self, store: &mut PcmStore, source: &Path, ct: &CancelToken) -> AudioResult<(Part, CodecTags)> {
+        self.decode(store, source, ct, true)
+    }
+
+    fn decode(&self, store: &mut PcmStore, source: &Path, ct: &CancelToken, desktop: bool) -> AudioResult<(Part, CodecTags)> {
         ct.check()?;
         granted(source)?;
         let frames = self.native.max_frames.min(store.remaining_frames());
@@ -212,7 +222,12 @@ impl LocalCodecs {
         copy_checked(io(File::open(source))?, input.file.as_mut().ok_or(AudioError::Io)?, self.max_bytes, ct)?;
         drop(input.file.take());
         let mut cmd = self.command(&root);
-        cmd.args(["-format_whitelist", "wav,mp3,flac,ogg,mov,mp4,m4a,3gp,3g2,mj2", "-i"])
+        let formats = if desktop {
+            "wav,mp3,flac,ogg,mov,mp4,m4a,3gp,3g2,mj2,aac,aiff,asf,matroska,webm"
+        } else {
+            "wav,mp3,flac,ogg,mov,mp4,m4a,3gp,3g2,mj2"
+        };
+        cmd.args(["-format_whitelist", formats, "-i"])
             .arg(&input.path)
             .args(["-map", "0:a:0", "-vn", "-sn", "-dn", "-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2", "-f", "f32le"]);
         let pcm = Output::add(&mut cmd, &root, "decoded.pcm", frames * 8);
