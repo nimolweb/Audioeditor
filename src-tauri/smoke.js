@@ -3,7 +3,10 @@
   function check(value, message) {
     if (!value) throw new Error(message);
   }
-  function finish(name) {
+  async function finish(name) {
+    // Drain paints and state notices before requesting a normal window close.
+    // The last theme switch queues PCM reads that may still own the editor.
+    if (typeof platform !== 'undefined') await platform.request('updateInfo');
     return window.__TAURI__.core.invoke('wavecut_request', {
       message: JSON.stringify({op:'state', data:'clean', name:'WAVECUT-TEST-'+name})
     });

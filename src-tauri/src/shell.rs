@@ -24,6 +24,7 @@ struct Desktop {
     active: Mutex<Option<Arc<CancelToken>>>,
     grants: Mutex<Grants>,
     dirty: AtomicBool,
+    recording: AtomicBool,
 }
 
 struct Dialogs<'a>(&'a Desktop, &'a WebviewWindow);
@@ -80,6 +81,10 @@ async fn wavecut_request(
         return Err(CLOSED.into());
     }
     let (seq, op) = Op::parse(&message)?;
+    #[cfg(feature = "native-smoke")]
+    if let Ok(value) = serde_json::from_str::<Value>(&message) {
+        println!("UI {seq:?} {}", value["op"]);
+    }
     let state = Arc::clone(state.inner());
     match op {
         Op::Cancel {} => {
@@ -95,7 +100,11 @@ async fn wavecut_request(
             #[cfg(feature = "native-smoke")]
             if name.starts_with("WAVECUT-TEST-") {
                 println!("{name}");
-                window.close().map_err(|_| CLOSED)?;
+                if name == "WAVECUT-TEST-PASS" {
+                    window.close().map_err(|_| CLOSED)?;
+                } else {
+                    window.app_handle().exit(1);
+                }
                 return Ok(Value::Null);
             }
             let title = if name.is_empty() { "Wavecut".into() } else { format!("{name}  —  Wavecut") };
@@ -126,7 +135,9 @@ async fn wavecut_request(
                 let _ = window.eval(format!("WavecutDesktop.progress({id},{pct})"));
             }
         };
-        editor.execute(op, &mut Dialogs(&worker, &window), &ct, progress).map_err(describe)
+        let result = editor.execute(op, &mut Dialogs(&worker, &window), &ct, progress);
+        worker.recording.store(editor.recording(), Ordering::Release);
+        result.map_err(describe)
     }).await;
     if job { state.active.lock().map_err(|_| CLOSED)?.take(); }
     match result.map_err(|_| CLOSED)? {
@@ -144,9 +155,8 @@ impl Desktop {
                 return false;
             }
         }
-        let Ok(editor) = self.editor.try_lock() else { return false; };
-        let recording = editor.as_ref().is_some_and(Editor::recording);
-        drop(editor);
+        // Background read-only waveform jobs must not eat a close request.
+        let recording = self.recording.load(Ordering::Acquire);
         if !recording && !self.dirty.load(Ordering::Acquire) { return true; }
         let message = if recording { "Discard the recording and unsaved changes?" }
                       else { "Close Wavecut without saving your changes?" };
@@ -154,7 +164,7 @@ impl Desktop {
             .set_description(message).set_buttons(MessageButtons::YesNo).show() == MessageDialogResult::Yes;
         if discard {
             self.dirty.store(false, Ordering::Release);
-            if let Ok(mut guard) = self.editor.lock() { guard.take(); }
+            self.recording.store(false, Ordering::Release);
         }
         discard
     }
@@ -172,7 +182,7 @@ pub fn run() {
             let state = Arc::new(Desktop {
                 editor: Mutex::new(Some(editor)), active: Mutex::default(),
                 grants: Mutex::new(Grants { startup, ..Default::default() }),
-                dirty: AtomicBool::new(false),
+                dirty: AtomicBool::new(false), recording: AtomicBool::new(false),
             });
             app.manage(state.clone());
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
