@@ -1,0 +1,93 @@
+// Desktop capture owns the microphone until the last audio block is acknowledged.
+function closeCapture(rec){
+  if(rec.node)rec.node.port.onmessage=rec.node.onprocessorerror=null;
+  for(const track of rec.stream?.getTracks()||[]){track.onended=null;track.stop();}
+  for(const node of [rec.input,rec.node,rec.splitter])node?.disconnect();
+  $('#recbar').hidden=true;
+  recording=null;
+  meterReset();update();drawAnalysis();
+}
+
+async function startRecording(){
+  if(recording||busy)return;
+  stop(false);
+  busy=true;
+  const rec={frames:0,queue:Promise.resolve(),pending:0,stopping:false};
+  let started=false;
+  try{
+    await initAudio();
+    if(!navigator.mediaDevices?.getUserMedia||!ctx.audioWorklet)
+      throw new Error('Microphone recording is unavailable in this webview.');
+    rec.stream=await navigator.mediaDevices.getUserMedia({audio:{
+      echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:{ideal:2}
+    }});
+    const track=rec.stream.getAudioTracks()[0];
+    if(!window.recModule){await ctx.audioWorklet.addModule('recorder.js');window.recModule=true;}
+    rec.input=ctx.createMediaStreamSource(rec.stream);
+    rec.node=new AudioWorkletNode(ctx,'capture');
+    await rpc('recStart');
+    started=true;
+    if(!track||track.readyState==='ended')throw new Error('Microphone disconnected.');
+    recording=rec;
+    const fail=error=>{
+      rec.error??=error;
+      if(!rec.stopping)finishRecording(true).catch(showError);
+    };
+    rec.node.onprocessorerror=()=>fail(new Error('Microphone processing stopped.'));
+    rec.node.port.onmessage=({data})=>{
+      if(data===null){rec.drained?.();return;}
+      if(rec.error)return;
+      if(rec.pending>=64){fail(new Error('Recording stopped because writes could not keep up.'));return;}
+      rec.pending++;
+      rec.frames+=data.byteLength/8;
+      rec.queue=rec.queue.then(()=>rec.error?undefined:rpc('recBlock',{data:base64(data)}))
+        .catch(fail).finally(()=>rec.pending--);
+      $('#recbar strong').textContent=time(rec.frames);
+    };
+    rec.input.connect(rec.node);rec.node.connect(ctx.destination);rec.input.connect(analyser);
+    rec.splitter=ctx.createChannelSplitter(2);rec.input.connect(rec.splitter);
+    meters.forEach((m,i)=>rec.splitter.connect(m,i));
+    track.onended=()=>finishRecording(false).catch(showError);
+    $('#recbar').hidden=false;$('#recbar strong').textContent=time(0);update();
+    function tick(){if(recording===rec){monitor();requestAnimationFrame(tick);}}
+    tick();
+  }catch(error){
+    closeCapture(rec);
+    if(started)await rpc('recCancel');
+    if(error.name==='NotAllowedError')throw new Error('Allow Wavecut microphone access in system privacy settings, then retry.');
+    throw error;
+  }finally{busy=false;}
+}
+
+async function finishRecording(discard){
+  const rec=recording;
+  if(!rec||rec.stopping)return;
+  rec.stopping=true;
+  if(!discard){
+    let timer;
+    try{
+      await new Promise((resolve,reject)=>{
+        rec.drained=resolve;
+        timer=setTimeout(()=>reject(new Error('Microphone did not send the final audio block.')),1500);
+        rec.node.port.postMessage('end');
+      });
+    }catch(e){rec.error??=e;}
+    finally{clearTimeout(timer);}
+  }
+  busy=true;
+  try{
+    closeCapture(rec);
+    await rec.queue;
+    if(discard||rec.error||!rec.frames){
+      await rpc('recCancel');
+      if(rec.error)throw rec.error;
+      if(!discard)throw new Error('No microphone audio captured.');
+      return;
+    }
+  }finally{busy=false;}
+  let clip;
+  try{clip=await work('Adding recording…',()=>rpc('recFinish'));}
+  catch(error){await rpc('recCancel');throw error;}
+  if(!docName)docName='Recording.wav';
+  replace('Record',selected()?start:cursor,selected()?end:cursor,[clip]);
+}

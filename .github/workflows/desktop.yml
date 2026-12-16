@@ -34,7 +34,7 @@ jobs:
         run: |
           rustc -vV
           python3 prepare.py
-          node --test ../tests/platform-adapter.test.cjs desktop.test.cjs
+          node --test ../tests/platform-adapter.test.cjs desktop.test.cjs capture.test.cjs
           node tests/cases.cjs
       - name: Cache pinned local tools by host and restore script
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25

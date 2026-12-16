@@ -28,6 +28,22 @@ def measure(path):
         values.byteswap()
     n = len(values)//2
     assert n and len(values) == 2*n
+    # Level alone cannot detect a polarity or channel mapping error. The
+    # asymmetric stereo signal has a different amplitude and sign on each side.
+    if path.stem in ("invert","swap","mono","left","right","reverse"):
+        source = array.array("f")
+        source.frombytes((ROOT / "calibration.pcm").read_bytes())
+        if sys.byteorder != "little":
+            source.byteswap()
+        left,right = source[::2],source[1::2]
+        mid = [(x+y)/2 for x,y in zip(left,right)]
+        expected = {"invert":([-x for x in left],[-x for x in right]),
+                    "swap":(right,left),"mono":(mid,mid),"left":(left,left),
+                    "right":(right,right),"reverse":(left[::-1],right[::-1])}[path.stem]
+        assert len(values) == len(source)
+        error = max(abs(x-y) for side in (0,1) for x,y in zip(values[side::2],expected[side]))
+        assert error <= 2e-6, (path.stem,error)
+        print(f"PASS {path.stem} stereo sample check max_error={error}")
     levels = []
     for side in (0, 1):
         channel = values[side::2]
@@ -72,8 +88,7 @@ def compare(data):
             # Compare both channels in four time windows. Platform-specific
             # denoising models and time stretchers are additionally measured
             # by dedicated speech timing and calibration frequency checks.
-            special = key in ("pitch", "speed", "rnnoise")
-            limit = 3 if special else 0.1
+            limit = 0.1
             deviations = [abs(20*math.log10(max(x,1e-5)/max(y,1e-5)))
                           for x,y in zip(actual,levels)]
             peak = max(deviations)

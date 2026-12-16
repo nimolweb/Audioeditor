@@ -310,6 +310,23 @@ mod tests {
     }
 
     #[test]
+    fn rejected_files_leave_the_open_recording_and_destination_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = editor(dir.path());
+        let part = send(&mut host, json!({"op":"effect","effect":"silence","args":[1],"parts":[]}), None).unwrap();
+        let path = dir.path().join("original.mkv");
+        let contents = b"#EXTM3U\nmissing.wav\n";
+        fs::write(&path, contents).unwrap();
+        assert!(send(&mut host, json!({"op":"open"}), Some(&path)).is_err());
+        let save = json!({"op":"save","parts":[part],"name":"original","positions":[0,0,0],"tags":{}});
+        assert!(send(&mut host, save, Some(&path)).is_err());
+        assert_eq!(fs::read(path).unwrap().as_slice(), contents);
+        assert_eq!(host.store.used_frames(), 48000);
+        let first = json!({"op":"pcm","parts":[{"id":part["id"],"start":0,"length":1}]});
+        assert_eq!(send(&mut host, first, None).unwrap(), BASE64.encode([0u8; 8]));
+    }
+
+    #[test]
     fn recording_edit_reopen_release() {
         let dir = tempfile::tempdir().unwrap();
         let work = dir.path().join("sessions");

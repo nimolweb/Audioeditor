@@ -32,7 +32,11 @@ def prepare(mac):
         if name == "editor.js":
             text = replace_once(text, "WavecutPlatform.webview(window.chrome&&window.chrome.webview)||WavecutPlatform.unavailable()",
                                 "WavecutDesktop.transport")
-            text = replace_once(text, "Check Windows microphone permissions.", "Check system microphone permissions.")
+            # Replace just the final capture routines for the native build.
+            shared, marker, capture = text.partition("async function startRecording(){")
+            if not marker or not capture.rstrip().endswith("selected()?end:cursor,[clip]);\n}"):
+                raise ValueError("Review changes to the shared capture routines")
+            text = shared + (ROOT / "capture.js").read_text(encoding="utf-8")
             # A saved cursor at frame zero is valid even when a selection starts later.
             text = replace_once(text, "clamp(+pos[2]||start,0,n)", "clamp(+(pos[2]??start),0,n)")
         if name == "ui.js":
