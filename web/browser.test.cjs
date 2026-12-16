@@ -90,27 +90,28 @@ async function verify(browserName){
       }catch(e){console.log('FAIL',browserName,key,e.message.slice(0,270));errors.push(key);}
     }
     // Test every encoder independently of the browser's multi-download policy.
-    if(full)for(const format of ['opus','wav','wav24','mp3','flac','m4a','ogg']){
+    for(const format of full?['opus','wav','wav24','mp3','flac','m4a','ogg']:['opus']){
       try {
-        console.log('BEGIN codec',format);
+        console.log('BEGIN codec',browserName,format);
         const frames=await page.evaluate(async format=>{
           const execute=(message,bytes)=>new Promise((resolve,reject)=>{
             const w=new Worker('worker.js');
             const t=setTimeout(()=>{w.terminate();reject(Error('Worker timeout'));},20000);
-            w.onmessage=({data})=>{clearTimeout(t);w.terminate();if(data.error)reject(Error(data.error));else resolve(data.bytes);};
+            w.onmessage=({data})=>{clearTimeout(t);w.terminate();if(data.error)reject(Error(data.error));else resolve(data);};
             w.onerror=e=>{clearTimeout(t);w.terminate();reject(Error(e.message));};
             w.postMessage({message,bytes},[bytes.buffer]);
           });
           const source=await rpc('pcm',{parts});
-          const bytes=await execute({op:'export',format,rate:48000,channels:2,bitrate:128,tags},new Uint8Array(source.buffer));
+          const {bytes}=await execute({op:'export',format,rate:48000,channels:2,bitrate:128,tags},new Uint8Array(source.buffer));
           console.log('encoded',format,bytes.byteLength);
-          const decoded=await execute({op:'decode'},bytes);
+          const {bytes:decoded,meta}=await execute({op:'decode'},bytes);
+          if(format==='opus'&&meta.tags.title!==tags.title)throw Error('Opus tag mismatch');
           const out=new Float32Array(decoded.buffer);
           if(!out.every(Number.isFinite)||!out.some(x=>Math.abs(x)>.01))throw Error('Invalid decoded audio');
           return out.length/2;
         },format);
-        assert.ok(Math.abs(frames-96000)<=4800);
-        console.log('PASS codec',format,frames);
+        assert.ok(Math.abs(frames-96000)<=(format==='opus'?0:4800),'Decoded '+frames+' frames');
+        console.log('PASS codec',browserName,format,frames);
       }catch(e){console.log('FAIL codec',format,e.message);errors.push(format);}
     }
     for(const fmt of ['wav','save']){

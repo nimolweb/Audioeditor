@@ -56,7 +56,7 @@ write("effects.js",edit(read("effects.js"),[
     ("saved=timeline[pointer];syncDirty();notice('Saved '+file);","notice('Download requested. Check your downloads for '+file);"),
     ("notice('Exported '+file);if(!partial){saved=timeline[pointer];syncDirty();}","notice('Download requested for '+file);")]))
 write("DEPENDENCIES.json",json.dumps({"npm":json.loads((root/"package-lock.json").read_text())["packages"],
-    "rustLock":(root/"Cargo.lock").read_text(),"native":{"rnnoise":"2e3c812c62c32b3ac486c3cd4f4894e6f57d45fd","rubberband":"1d95888bec3ae0a17c0c4af791810d5a63f6bc35"}},indent=2))
+    "rustLock":(root/"Cargo.lock").read_text(),"native":{"opus":"ddbe48383984d56acd9e1ab6a090c54ca6b735a6","rnnoise":"2e3c812c62c32b3ac486c3cd4f4894e6f57d45fd","rubberband":"1d95888bec3ae0a17c0c4af791810d5a63f6bc35"}},indent=2))
 assets=sorted(p.name for p in site.iterdir() if p.suffix not in (".txt",".json"))
 worker=(root/"sw.js").read_text()
 ident=hashlib.sha256(worker.encode()+b''.join(hashlib.sha256((site/n).read_bytes()).digest() for n in assets)).hexdigest()[:16]

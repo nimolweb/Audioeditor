@@ -1,4 +1,4 @@
-"""Build single-threaded RNNoise and Rubber Band with the desktop source pins."""
+"""Build single-threaded RNNoise, Rubber Band and Opus from pinned sources."""
 import hashlib, io, sys, tarfile, tempfile, shutil
 from pathlib import Path
 from subprocess import check_call
@@ -10,6 +10,19 @@ out=root/"web/vendor"
 out.mkdir(parents=True,exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
     base=Path(tmp)
+    opus=base/"opus"
+    opus.mkdir()
+    build=source(opus,"xiph/opus","ddbe48383984d56acd9e1ab6a090c54ca6b735a6")
+    build("emcmake","cmake","-S",".","-B","build","-DCMAKE_BUILD_TYPE=Release",
+          "-DOPUS_DISABLE_INTRINSICS=ON","-DOPUS_STACK_PROTECTOR=OFF",
+          "-DOPUS_BUILD_PROGRAMS=OFF","-DOPUS_BUILD_TESTING=OFF","-DBUILD_TESTING=OFF",
+          "-DOPUS_BUILD_SHARED_LIBRARY=OFF","-DCMAKE_POLICY_VERSION_MINIMUM=3.5")
+    build("cmake","--build","build","--target","opus","-j","3")
+    lib=next((opus/"build").rglob("libopus.a"))
+    build("emcc","-O2",str(root/"web/opus.c"),"-Iinclude",str(lib),"--no-entry",
+          "-s","MODULARIZE=1","-s","EXPORT_NAME=wavecutOpus","-s","ENVIRONMENT=worker",
+          "-o",str(out/"opus.js"))
+    shutil.copyfile(opus/"COPYING",out/"Opus.txt")
     rb=base/"rubberband"
     rn=base/"rnnoise"
     rb.mkdir()

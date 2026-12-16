@@ -26,8 +26,8 @@ jobs:
         id: native
         with:
           path: web/vendor
-          key: native-web-${{ hashFiles('web/deps.py','web/native.cpp','src-tauri/restore.py') }}
-      - name: Compile local voice and time processors
+          key: native-web-${{ hashFiles('web/deps.py','web/opus.c','web/native.cpp','src-tauri/restore.py') }}
+      - name: Compile local voice, time and Opus processors
         if: steps.native.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: web/vendor
-          key: native-web-${{ hashFiles('web/deps.py','web/native.cpp','src-tauri/restore.py') }}
+          key: native-web-${{ hashFiles('web/deps.py','web/opus.c','web/native.cpp','src-tauri/restore.py') }}
       - name: Build the static editor for native Safari
         run: |
           if [[ ! -f vendor/native.wasm ]]; then

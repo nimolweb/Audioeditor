@@ -48,15 +48,64 @@ async function importFile(bytes,session) {
     '-i','input','-map','0:a:0','-vn','-sn','-dn','-fs',String(MAX+65536),...raw],'decoded.pcm',tags);
   return {bytes:decoded,meta:{tags}};
 }
+// Ogg Opus, one complete packet per page. The 96 MiB bound keeps the
+// granule position under 2^32. Trim encoder delay and zero padding at EOS.
+async function opus(bytes,m) {
+  check(m.rate===48000&&bytes.length>0&&bytes.length%8===0&&bytes.length<=MAX,'Expected 48 kHz stereo PCM.');
+  importScripts('opus.js');
+  const mod=await wavecutOpus(),skip=mod._start_encoder(m.channels,m.bitrate*1000);
+  check(skip>=0&&skip<960,'Unable to initialize Opus.');
+  const pages=[],serial=crypto.getRandomValues(new Uint32Array(1))[0];
+  function add(packet,flags,pos){
+    const segments=Math.floor(packet.length/255)+1;
+    check(segments<=255,'Packet too large.');
+    const page=new Uint8Array(27+segments+packet.length),header=new DataView(page.buffer);
+    page.set([79,103,103,83]);page[5]=flags;
+    header.setUint32(6,pos,true);header.setUint32(14,serial,true);header.setUint32(18,pages.length,true);
+    page[26]=segments;page.fill(255,27,26+segments);page[26+segments]=packet.length%255;
+    page.set(packet,27+segments);
+    let crc=0;
+    for(const b of page){
+      crc^=b<<24;
+      for(let k=0;k<8;k++)crc=(crc<<1)^((crc&0x80000000)?0x04c11db7:0);
+    }
+    header.setUint32(22,crc>>>0,true);pages.push(page);
+  }
+  const enc=new TextEncoder(),head=new Uint8Array(19),v=new DataView(head.buffer);
+  head.set(enc.encode('OpusHead'));head[8]=1;head[9]=m.channels;
+  v.setUint16(10,skip,true);v.setUint32(12,48000,true);
+  add(head,2,0);
+  const tags=['artist','title','date','album','genre','track','comment'].filter(k=>m.tags?.[k])
+    .map(k=>enc.encode(k.toUpperCase()+'='+String(m.tags[k]).slice(0,1024)));
+  const vendor=enc.encode('Wavecut'),info=new Uint8Array(16+vendor.length+tags.reduce((n,t)=>n+t.length+4,0));
+  const view=new DataView(info.buffer);let offset=8;
+  function field(n){view.setUint32(offset,n,true);offset+=4;}
+  function value(b){field(b.length);info.set(b,offset);offset+=b.length;}
+  info.set(enc.encode('OpusTags'));value(vendor);field(tags.length);tags.forEach(value);
+  add(info,0,0);
+  const src=new Float32Array(bytes.buffer,bytes.byteOffset,bytes.length/4),n=src.length/2;
+  for(let i=0;i<n+skip;i+=960){
+    const end=Math.min(i+960,n);
+    mod.pcm.fill(0);
+    if(m.channels===2)mod.pcm.set(src.subarray(2*i,2*end));
+    else for(let j=i;j<end;j++)mod.pcm[j-i]=(src[2*j]+src[2*j+1])/2;
+    const count=mod._write_frame();
+    check(count>0&&count<=mod.packet.length,'Opus encoding failed.');
+    add(mod.packet.subarray(0,count),i+960>=n+skip?4:0,Math.min(i+960,n+skip));
+  }
+  const out=new Uint8Array(pages.reduce((n,p)=>n+p.length,0));let pos=0;
+  for(const p of pages){out.set(p,pos);pos+=p.length;}
+  return out;
+}
 async function encode(bytes,m) {
-  const codecs={wav:'pcm_s16le',wav24:'pcm_s24le',mp3:'libmp3lame',flac:'flac',m4a:'aac',ogg:'libvorbis',opus:'libopus'};
+  const codecs={wav:'pcm_s16le',wav24:'pcm_s24le',mp3:'libmp3lame',flac:'flac',m4a:'aac',ogg:'libvorbis',opus:null};
   const ext=m.format==='wav24'?'wav':m.format;
   check(Object.hasOwn(codecs,m.format)&&[1,2].includes(m.channels)&&[22050,32000,44100,48000].includes(m.rate)
     &&[64,96,128,160,192,256,320].includes(m.bitrate),'Invalid export settings.');
+  if(m.format==='opus')return opus(bytes,m);
   const args=[...raw,'-i','input','-ac',String(m.channels),'-ar',String(m.rate),'-c:a',codecs[m.format]];
-  if(m.format==='opus')args.push('-application','audio','-compression_level','5','-f','ogg');
   if(m.format==='ogg')args.push('-q:a',String(Math.min(10,Math.max(0,(m.bitrate-64)/24))));
-  if(['mp3','m4a','opus'].includes(m.format))args.push('-b:a',m.bitrate+'k');
+  if(['mp3','m4a'].includes(m.format))args.push('-b:a',m.bitrate+'k');
   for(const key of ['artist','title','date','album','genre','track','comment'])
     if(m.tags?.[key])args.push('-metadata',key+'='+String(m.tags[key]).slice(0,1024));
   return codec(bytes,args,'result.'+ext);
