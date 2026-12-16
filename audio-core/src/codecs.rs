@@ -69,6 +69,9 @@ impl EncodeOptions {
                 cmd.arg("-metadata").arg(format!("{k}={v}"));
             }
         }
+        if self.format == AudioFormat::M4a && rate == 48000 {
+            cmd.args(["-movie_timescale", "48000"]);
+        }
         cmd.args(["-f", mux]);
         Ok(())
     }
@@ -237,7 +240,9 @@ impl LocalCodecs {
         let metadata = tags(&io(fs::read_to_string(&meta.0))?)?;
         let file = io(File::open(&pcm.0))?;
         let len = io(file.metadata())?.len();
-        let part = store.insert_pcm_reader(file, len, ct)?;
+        if len % 8 != 0 { return Err(AudioError::InvalidPcm); }
+        let exact = crate::m4a_frames(io(File::open(&input.path))?, len / 8);
+        let part = store.insert_pcm_reader(file, exact * 8, ct)?;
         Ok((part, metadata))
     }
 

@@ -20,6 +20,11 @@ pub extern "C" fn reserve(n:usize)->*mut u8 {
     INPUT.with(|v| {let mut v=v.borrow_mut();v.resize(n,0);v.as_mut_ptr()})
 }
 #[no_mangle]
+pub extern "C" fn m4a_frames(decoded:u32)->u32 {
+    INPUT.with(|v|wavecut_audio_core::m4a_frames(std::io::Cursor::new(v.borrow().as_slice()),decoded as u64) as u32)
+}
+
+#[no_mangle]
 pub extern "C" fn command(n:usize)->*mut u8 {
     if n>1048576 {return std::ptr::null_mut()}
     MESSAGE.with(|v| {let mut v=v.borrow_mut();v.resize(n,0);v.as_mut_ptr()})

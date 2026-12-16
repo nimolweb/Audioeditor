@@ -18,9 +18,7 @@ async function startRecording(){
     await initAudio();
     if(!navigator.mediaDevices?.getUserMedia||!ctx.audioWorklet)
       throw new Error('Microphone recording is unavailable in this webview.');
-    rec.stream=await navigator.mediaDevices.getUserMedia({audio:{
-      echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:{ideal:2}
-    }});
+    rec.stream=await requestMicrophone();
     const track=rec.stream.getAudioTracks()[0];
     if(!window.recModule){await ctx.audioWorklet.addModule('recorder.js');window.recModule=true;}
     rec.input=ctx.createMediaStreamSource(rec.stream);
@@ -47,7 +45,11 @@ async function startRecording(){
     rec.input.connect(rec.node);rec.node.connect(ctx.destination);rec.input.connect(analyser);
     rec.splitter=ctx.createChannelSplitter(2);rec.input.connect(rec.splitter);
     meters.forEach((m,i)=>rec.splitter.connect(m,i));
-    track.onended=()=>finishRecording(false).catch(showError);
+    track.onended=async()=>{
+      if(recording===rec&&!rec.stopping)await finishRecording(false).then(()=>{
+        if(typeof notice==='function')notice('Microphone disconnected. Review the captured audio before continuing.');
+      }).catch(showError);
+    };
     $('#recbar').hidden=false;$('#recbar strong').textContent=time(0);update();
     function tick(){if(recording===rec){monitor();requestAnimationFrame(tick);}}
     tick();
@@ -90,4 +92,30 @@ async function finishRecording(discard){
   catch(error){await rpc('recCancel');throw error;}
   if(!docName)docName='Recording.wav';
   replace('Record',selected()?start:cursor,selected()?end:cursor,[clip]);
+}
+
+// Permission prompts can remain unanswered after the user leaves the editor.
+// A grant arriving after cancellation must release the device immediately.
+async function requestMicrophone(signal) {
+  if(!navigator.mediaDevices?.getUserMedia)throw Error('Microphone unavailable. Use the desktop app or a secure browser window.');
+  let finished=false,timer,cancel;
+  const limit=new Promise((_,reject)=>{
+    cancel=()=>reject(Error('Microphone check cancelled.'));
+    signal?.addEventListener('abort',cancel,{once:true});
+    timer=setTimeout(()=>reject(Error('Microphone access timed out. Check permissions and try again.')),30000);
+  });
+  try{
+    const device=navigator.mediaDevices.getUserMedia({audio:{
+      echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:{ideal:2}
+    }}).then(stream=>{
+      if(finished||signal?.aborted){
+        for(const track of stream.getTracks())track.stop();
+        throw Error('Microphone check cancelled.');
+      }
+      return stream;
+    });
+    return await Promise.race([limit,device]);
+  }finally{
+    finished=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);
+  }
 }

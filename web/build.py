@@ -41,6 +41,9 @@ write("editor.js",edit(shared,[
     ("clamp(+pos[2]||start,0,n)","clamp(+(pos[2]??start),0,n)")])+
     (root.parent/"src-tauri/capture.js").read_text().replace("Allow Wavecut microphone access in system privacy settings","Allow microphone access for this site in your browser and system privacy settings").replace("this webview","this browser"))
 write("ui.js",edit(read("ui.js"),[
+    ("Tools:[", "Tools:[['audioCheck','Check audio devices…'],"),
+    ("case 'keys':", "case 'audioCheck':return audioCheck();\n    case 'keys':"),
+    ("'demo','keys','tempo'", "'demo','keys','audioCheck','tempo'"),
     ("['url','Open from URL…'],",""),
     ("null,['updates','Check for Updates'],",""),
     ("['export','Export audio…','Ctrl+S']","['export','Export audio…','Ctrl+S'],null,['localSave','Save in this browser'],['localOpen','Open browser copy'],['localDelete','Remove browser copy']"),
@@ -51,7 +54,7 @@ write("ui.js",edit(read("ui.js"),[
     ("FFmpeg 7.1, WebView2 and Lucide icons. See the included licenses folder.","FFmpeg WebAssembly, Rubber Band and Lucide icons. Downloads are saved by your browser. Clear site data to remove local copies."),
     ('<button class="outline" id="aboutUpdates">Check for Updates</button>', '<button data-close>Close</button>'),
     ("$('#aboutUpdates').onclick=()=>{d.close();dispatch('updates');};",""),
-    ("let action=e.ctrlKey?", "let action=(e.ctrlKey||e.metaKey)?")]))
+    ("let action=e.ctrlKey?", "let action=(e.ctrlKey||e.metaKey)?")])+"\n"+(root.parent/"src-tauri/devices.js").read_text())
 write("effects.js",edit(read("effects.js"),[
     ("saved=timeline[pointer];syncDirty();notice('Saved '+file);","notice('Download requested. Check your downloads for '+file);"),
     ("notice('Exported '+file);if(!partial){saved=timeline[pointer];syncDirty();}","notice('Download requested for '+file);")]))
@@ -64,7 +67,7 @@ write("sw.js","const ASSETS="+json.dumps(assets)+",REVISION='"+ident+"';\n"+work
 print("PASS staged offline assets",len(assets),ident)
 out=root/"packages"
 out.mkdir(exist_ok=True)
-with ZipFile(out/"Wavecut-1.3.0-preview-Web.zip","w",ZIP_DEFLATED,compresslevel=7) as z:
+with ZipFile(out/"Wavecut-1.3.0-preview2-Web.zip","w",ZIP_DEFLATED,compresslevel=7) as z:
     for file in site.iterdir():z.write(file,"Wavecut-Web/"+file.name)
     z.write(root/"README.md","README.md")
     z.write(root/"serve.py","serve.py")

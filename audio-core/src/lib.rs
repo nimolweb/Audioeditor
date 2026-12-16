@@ -4,6 +4,8 @@ use std::ops::Range;
 mod pcm;
 mod session;
 mod metadata;
+mod aac_length;
+pub use aac_length::m4a_frames;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 pub use metadata::*;

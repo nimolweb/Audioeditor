@@ -46,6 +46,14 @@ async function importFile(bytes,session) {
   const tags={};
   const decoded=await codec(bytes,['-format_whitelist','wav,mp3,flac,ogg,mov,mp4,m4a,3gp,3g2,mj2,aac,aiff,asf,matroska,webm',
     '-i','input','-map','0:a:0','-vn','-sn','-dn','-fs',String(MAX+65536),...raw],'decoded.pcm',tags);
+  if(decoded.length%8192===0 && text.decode(bytes.subarray(4,12))==='ftypM4A '){
+    const {instance:{exports:e}}=await WebAssembly.instantiate(await (await fetch('engine.wasm')).arrayBuffer());
+    const p=e.reserve(bytes.length);
+    check(p,'File exceeds the browser limit.');
+    new Uint8Array(e.memory.buffer,p,bytes.length).set(bytes);
+    const n=e.m4a_frames(decoded.length/8);
+    if(n*8<decoded.length)return {bytes:decoded.slice(0,n*8),meta:{tags}};
+  }
   return {bytes:decoded,meta:{tags}};
 }
 // Ogg Opus, one complete packet per page. The 96 MiB bound keeps the
@@ -104,6 +112,7 @@ async function encode(bytes,m) {
     &&[64,96,128,160,192,256,320].includes(m.bitrate),'Invalid export settings.');
   if(m.format==='opus')return opus(bytes,m);
   const args=[...raw,'-i','input','-ac',String(m.channels),'-ar',String(m.rate),'-c:a',codecs[m.format]];
+  if(m.format==='m4a'&&m.rate===48000)args.push('-movie_timescale','48000','-f','ipod');
   if(m.format==='ogg')args.push('-q:a',String(Math.min(10,Math.max(0,(m.bitrate-64)/24))));
   if(['mp3','m4a'].includes(m.format))args.push('-b:a',m.bitrate+'k');
   for(const key of ['artist','title','date','album','genre','track','comment'])

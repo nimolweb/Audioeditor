@@ -111,3 +111,29 @@ test('lost final block is reported and cannot silently shorten a recording',asyn
   await assert.rejects(scope.finishRecording(false),/final audio block/);
   assert.deepEqual(calls,['recStart','stop','recCancel']);
 });
+
+test('an unanswered permission request releases the editor and closes a late stream',async()=>{
+  const {scope,calls,devices,stream}=setup();
+  let timeout,grant;
+  scope.setTimeout=cb=>{timeout=cb;};
+  devices.getUserMedia=()=>new Promise(r=>{grant=r;});
+  const pending=scope.startRecording();
+  await tick();timeout();
+  await assert.rejects(pending,/timed out/);
+  assert.equal(scope.busy,false);
+  grant(stream);await tick();
+  assert.deepEqual(calls,['stop']);
+  assert.equal(scope.recording,null);
+});
+
+test('closing the microphone check during permission never keeps a track',async()=>{
+  const {scope,calls,devices,stream}=setup();
+  let grant;
+  devices.getUserMedia=()=>new Promise(r=>{grant=r;});
+  const abort=new AbortController();
+  const pending=scope.requestMicrophone(abort.signal);
+  abort.abort();
+  await assert.rejects(pending,/cancelled/);
+  grant(stream);await tick();
+  assert.deepEqual(calls,['stop']);
+});

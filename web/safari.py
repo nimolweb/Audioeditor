@@ -36,6 +36,10 @@ try:
     test="""
     const done=arguments[arguments.length-1];
     (async()=>{
+      await act('audioCheck');
+      if(!document.querySelector('#checkMic')||!document.querySelector('#checkStop').hidden)throw Error('Audio check');
+      const closed=new Promise(resolve=>document.querySelector('#modal').addEventListener('close',resolve,{once:true}));
+      document.querySelector('#modal').close();await closed;
       await act('demo');
       const speech=segment(parts,120000,216000);
       const result=[];

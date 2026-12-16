@@ -2,7 +2,7 @@ name: Wavecut offline browser
 on:
   push:
     branches: [development/v1.3.0]
-    paths: ['web/**','app/**','audio-core/**','src-tauri/src/effects.rs','src-tauri/capture.js','src-tauri/restore.py','.github/workflows/web.yml','ci/seal.cjs','ci/recipient.pem']
+    paths: ['web/**','app/**','audio-core/**','src-tauri/src/effects.rs','src-tauri/capture.js','src-tauri/devices.js','src-tauri/restore.py','.github/workflows/web.yml','ci/seal.cjs','ci/recipient.pem']
 permissions:
   contents: read
 jobs:

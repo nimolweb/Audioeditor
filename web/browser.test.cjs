@@ -110,7 +110,7 @@ async function verify(browserName){
           if(!out.every(Number.isFinite)||!out.some(x=>Math.abs(x)>.01))throw Error('Invalid decoded audio');
           return out.length/2;
         },format);
-        assert.ok(Math.abs(frames-96000)<=(format==='opus'?0:4800),'Decoded '+frames+' frames');
+        assert.ok(Math.abs(frames-96000)<=(['opus','m4a'].includes(format)?0:4800),'Decoded '+frames+' frames');
         console.log('PASS codec',browserName,format,frames);
       }catch(e){console.log('FAIL codec',format,e.message);errors.push(format);}
     }
@@ -134,6 +134,35 @@ async function verify(browserName){
       }catch(e){console.log('FAIL',browserName,fmt,e.message.slice(0,270));errors.push(fmt);
         await page.evaluate(async()=>{if($('#modal').open)$('#modal').close();load(null);await act('localOpen');});}
     }
+    await page.locator('[data-menu="Tools"]').click();
+    await page.locator('#popup [data-act="audioCheck"]').click();
+    assert.ok(await page.locator('#checkStop').isHidden());
+    if(full){
+      await page.evaluate(()=>{
+        window.checkTracks=[];
+        const g=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia=async opts=>{
+          const stream=await g(opts);window.checkTracks.push(...stream.getTracks());return stream;
+        };
+      });
+      for(const side of ['Left','Right']){
+        await page.locator('#check'+side).click();
+        await page.waitForFunction(side=>document.querySelector('#checkStatus').innerText.includes('hear the '+side.toLowerCase()),side);
+      }
+      await page.locator('#checkMic').click();
+      await page.waitForFunction(()=>document.querySelector('#checkStatus').dataset.result);
+      assert.ok(await page.evaluate(()=>checkTracks.length===1 && checkTracks.every(t=>t.readyState==='ended') && !recording));
+      await page.locator('#checkMic').click();
+      await page.waitForFunction(()=>checkTracks.length===2);
+      await page.locator('#checkStop').click();
+      await page.waitForFunction(()=>checkTracks.every(t=>t.readyState==='ended'));
+      await page.locator('#checkMic').click();
+      await page.waitForFunction(()=>checkTracks.length===3);
+    }
+    await page.locator('#modal [data-close]').first().click();
+    if(full)await page.waitForFunction(()=>checkTracks.every(t=>t.readyState==='ended'));
+    assert.ok(await page.evaluate(()=>!recording && lengthFrames===96000 && tags.title==='សាកល្បង'));
+    console.log('PASS',browserName,'audio check',full?'stereo, input, retry, stop and close':'opens without mic');
     if(full){
       await page.locator('#transport [data-act=record]').click();
       await page.waitForFunction(()=>!!recording&&recording.frames>=8192,null,{timeout:12000});

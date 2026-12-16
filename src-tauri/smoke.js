@@ -14,6 +14,11 @@
   try {
     check(platform.kind === 'tauri', 'bootstrap');
     check((await rpc('updateInfo')).version.startsWith('1.3.'), 'version');
+    await act('audioCheck');
+    check($('#modal').open && $('#checkMic') && $('#checkStop').hidden && !recording,'device check idle');
+    const deviceClosed=new Promise(resolve=>$('#modal').addEventListener('close',resolve,{once:true}));
+    $('#modal [data-close]').click();await deviceClosed;
+    check(!lengthFrames && !recording && !busy,'device check left editor unchanged');
     await openFile('demo');
     check(lengthFrames > 480000, 'demo');
     const original = lengthFrames;

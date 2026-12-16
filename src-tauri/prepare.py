@@ -57,6 +57,12 @@ def prepare(mac):
                                 "FFmpeg 7.1, Rubber Band, Tauri and Lucide icons.")
             text = replace_once(text, '<button class="outline" id="aboutUpdates">Check for Updates</button>', '<button data-close>Close</button>')
             text = replace_once(text, "$('#aboutUpdates').onclick=()=>{d.close();dispatch('updates');};", "")
+            text = replace_once(text, "Tools:[", "Tools:[['audioCheck','Check audio devices…'],")
+            text = replace_once(text, "case 'keys':", "case 'audioCheck':return audioCheck();\n    case 'keys':")
+            text = replace_once(text, "'demo','keys','tempo'", "'demo','keys','audioCheck','tempo'")
+            text = replace_once(text, "['url','Open from URL…'],", "")
+            text = replace_once(text, "null,['updates','Check for Updates'],", "")
+            text += "\n" + (ROOT / "devices.js").read_text(encoding="utf8")
             if mac:
                 text = replace_once(text, "let action=e.ctrlKey?", "let action=(e.metaKey||e.ctrlKey)?")
         if mac:
