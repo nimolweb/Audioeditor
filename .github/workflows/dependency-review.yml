@@ -1,0 +1,27 @@
+name: Wavecut dependency review
+on:
+  push:
+    branches: [development/v1.3.0]
+    paths: ['.github/workflows/dependency-review.yml','ci/review.py','**/Cargo.lock','web/package-lock.json','src-tauri/runtime.json']
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.repository == 'nimolweb/Audioeditor' && github.ref == 'refs/heads/development/v1.3.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Pin the audit executable
+        run: |
+          curl -fsSL --retry 3 --max-time 90 https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz -o "$RUNNER_TEMP/audit.tgz"
+          echo "b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  $RUNNER_TEMP/audit.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/audit.tgz" -C "$RUNNER_TEMP"
+          echo "$(dirname "$(find "$RUNNER_TEMP" -name cargo-audit -type f | head -1)")" >> "$GITHUB_PATH"
+      - name: Check dependency integrity and review RustSec advisories
+        run: python3 ci/review.py
+      - name: Audit web dependencies including browser tests
+        if: always()
+        run: cd web && npm audit --audit-level=high
