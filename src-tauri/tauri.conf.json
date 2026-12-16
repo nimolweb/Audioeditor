@@ -1,0 +1,22 @@
+{
+  "productName": "Wavecut",
+  "version": "1.3.0-dev.1",
+  "identifier": "com.nimolweb.wavecut.dev",
+  "build": { "frontendDist": "frontend" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "capabilities": [{
+        "identifier": "editor",
+        "windows": ["main"],
+        "permissions": ["allow-wavecut-request"]
+      }]
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "macOS": { "minimumSystemVersion": "26.0" }
+  }
+}

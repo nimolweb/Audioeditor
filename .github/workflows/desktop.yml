@@ -30,6 +30,7 @@ jobs:
         run: |
           rustc -vV
           python3 restore.py
+          python3 prepare.py
           if [[ "$RUNNER_OS" == macOS ]]; then
             file target/debug/runtime/*
             otool -L target/debug/runtime/librnnoise.dylib
@@ -46,3 +47,9 @@ jobs:
       - name: Verify native controls and local DSP runtime
         run: |
           cargo test --lib --locked --quiet -- --nocapture
+      - name: Build and exercise the actual native webview
+        run: |
+          cargo build --locked --features native-smoke --quiet
+          python3 check.py
+      - name: Verify the normal build without the test harness
+        run: cargo build --locked --quiet

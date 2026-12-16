@@ -22,3 +22,6 @@ tauri-build = "=2.8.1"
 
 [profile.dev]
 debug = 0
+
+[features]
+native-smoke = []
