@@ -1,0 +1,135 @@
+'use strict';
+const {chromium,firefox,webkit}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const http=require('node:http');
+const path=require('node:path');
+const root=path.resolve('site');
+const server=http.createServer((req,res)=>{
+  const name=req.url==='/'?'index.html':req.url.slice(1);
+  if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(root,name)))return res.writeHead(404).end();
+  const mime={js:'application/javascript',wasm:'application/wasm',html:'text/html',css:'text/css',svg:'image/svg+xml',flac:'audio/flac'};
+  res.setHeader('Content-Type',mime[name.split('.').pop()]||'application/octet-stream');
+  fs.createReadStream(path.join(root,name)).pipe(res);
+});
+async function verify(browserName,port){
+  const full=browserName==='chromium',errors=[];
+  const engine={chromium,firefox,webkit,msedge:chromium}[browserName];
+  const browser=await engine.launch({headless:true,channel:browserName==='msedge'?'msedge':undefined,
+    args:full?['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']:[]});
+  try{
+    const context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:800}});
+    const page=await context.newPage();
+    page.on('console',m=>{if(m.type()==='error')console.log(browserName,'console',m.text().slice(0,220));});
+    page.on('pageerror',e=>{console.log(browserName,'page error',e.message);errors.push(e.message);});
+    page.on('dialog',d=>d.accept());
+    page.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:'+port+'/')&&!r.url().startsWith('blob:'))errors.push('External request');});
+    await page.goto('http://127.0.0.1:'+port+'/');
+    await page.waitForFunction(()=>typeof platform!=='undefined'&&typeof act==='function');
+    await page.evaluate(async()=>{
+      await act('demo');
+      if(lengthFrames<480000)throw Error('Practice audio failed');
+      for(const a of ['classic','modern']){
+        await act(a);
+        if(classicView()!==(a==='classic'))throw Error('Theme');
+        await drawWave();
+      }
+      start=cursor=120000;end=216000;
+      await act('cut');await act('paste');
+      await act('trim');await act('undo');await act('redo');
+      if(lengthFrames!==96000)throw Error('Timeline');
+      tags={title:'សាកល្បង'};start=10;end=80;cursor=0;
+      await act('localSave');await act('new');await act('localOpen');
+      if(tags.title!=='សាកល្បង'||cursor!==0||lengthFrames!==96000)throw Error('IndexedDB session');
+      const original=await rpc('pcm',{parts});
+      await rpc('recStart');
+      await rpc('recBlock',{data:base64(original.slice(0,8192).buffer)});
+      const clip=await rpc('recFinish');
+      if(!(await rpc('pcm',{parts:[clip]})).every((v,i)=>original[i]===v))throw Error('PCM capture');
+      collect();
+      const waiting=rpc('effect',{parts,effect:'reverse',args:[]});
+      native.postMessage({op:'cancel'});
+      try{await waiting;throw Error('Expected cancellation');}catch(e){if(e.message!=='Cancelled')throw e;}
+      if(!(await rpc('pcm',{parts})).every((v,i)=>original[i]===v))throw Error('Cancellation damaged source');
+    });
+    console.log('PASS',browserName,'speech, themes, clipboard, history, IndexedDB, capture and cancel');
+    const cases=await page.evaluate(()=>Object.keys(effects));
+    for(const key of full?cases:['reverse','speed','rnnoise','compressor']){
+      try{
+        const result=await page.evaluate(async key=>{
+          let args=effects[key].slice(3).map(p=>Array.isArray(p[1])?p[2]||0:p[4]);
+          if(key==='eq10'||key==='eq20')args=Array(Number(key.slice(2))).fill(2);
+          if(key==='parametric')args=[120,3,0.8,1000,-5,1.5,6500,4,1];
+          const req={parts:key==='silence'?[]:parts,effect:key,args};
+          if(key==='mix')req.mix=parts;
+          const p=await rpc('effect',req);
+          const pcm=await rpc('pcm',{parts:[p]});
+          if(!pcm.length||!pcm.every(Number.isFinite))throw Error('Invalid PCM');
+          if(key==='reverse'){
+            const orig=await rpc('pcm',{parts});
+            if(!pcm.every((v,i)=>orig[orig.length-2-(i&~1)+(i%2)]===v))throw Error('Reverse samples');
+          }
+          if(key==='rnnoise'&&p.length!==lengthFrames)throw Error('Voice timing');
+          if(key==='mute'&&pcm.some(x=>x!==0))throw Error('Mute');
+          collect();
+          return p.length;
+        },key);
+        console.log('PASS',browserName,'effect',key,result);
+      }catch(e){console.log('FAIL',browserName,key,e.message.slice(0,270));errors.push(key);}
+    }
+    for(const fmt of full?['wav','wav24','mp3','flac','m4a','ogg','opus','save']:['wav','save']){
+      try {
+        const wait=page.waitForEvent('download',{timeout:12000}).catch(()=>null);
+        await page.evaluate(fmt=>rpc(fmt==='save'?'save':'export',{parts,positions:[start,end,cursor],tags,name:'Test.wav',format:fmt,channels:2,rate:48000,bitrate:128}),fmt);
+        const download=await wait;
+        assert.ok(download);
+        const file=await download.path();
+        assert.ok(fs.statSync(file).size>128);
+        const chooser=page.waitForEvent('filechooser');
+        await page.locator('header [data-act=open]').click();
+        const picker=await chooser;
+        await picker.setFiles({name:download.suggestedFilename(),mimeType:'application/octet-stream',buffer:fs.readFileSync(file)});
+        await page.waitForFunction(()=>!busy,{},{timeout:15000});
+        const reopened=await page.evaluate(()=>[docName,lengthFrames,tags.title]);
+        assert.equal(reopened[0],download.suggestedFilename());
+        assert.ok(Math.abs(reopened[1]-96000)<=4800);
+        if(fmt==='save')assert.equal(reopened[2],'សាកល្បង');
+        await page.evaluate(()=>act('localOpen'));
+        console.log('PASS',browserName,'roundtrip',fmt);
+      }catch(e){console.log('FAIL',browserName,fmt,e.message.slice(0,270));errors.push(fmt);
+        await page.evaluate(async()=>{if($('#modal').open)$('#modal').close();await act('localOpen');});}
+    }
+    if(full){
+      await page.locator('#transport [data-act=record]').click();
+      await page.waitForFunction(()=>!!recording&&recording.frames>=8192,null,{timeout:12000});
+      await page.evaluate(async()=>{await act('finish');if(recording||timeline[pointer].label!=='Record')throw Error('Worklet stop');await act('undo');});
+      console.log('PASS chromium simulated microphone through actual AudioWorklet');
+    }
+    await page.setViewportSize({width:960,height:680});
+    await page.evaluate(async()=>{
+      for(const a of ['modern','classic']){
+        await act(a);
+        if(!$('#plot').width||!$('#plot').height||document.documentElement.scrollWidth>innerWidth+2)throw Error('Small window '+a);
+      }
+    });
+    await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    await context.setOffline(true);
+    await page.reload({waitUntil:'load',timeout:15000});
+    await page.evaluate(async()=>{
+      await act('localOpen');
+      if(lengthFrames!==96000)throw Error('Offline session');
+      const p=await rpc('effect',{parts,effect:'reverse',args:[]});
+      if(p.length!==96000)throw Error('Offline engine');
+    });
+    console.log('PASS',browserName,'offline reload and edit at 960x680');
+    assert.deepEqual(errors,[]);
+    console.log('PASS browser',browserName,browser.version());
+  }finally{await browser.close();}
+}
+server.listen(0,'127.0.0.1',async()=>{
+  const port=server.address().port;
+  const results=await Promise.allSettled(process.argv.slice(2).map(b=>verify(b,port)));
+  for(const r of results)if(r.status==='rejected'){console.error(r.reason);process.exitCode=1;}
+  server.close();
+});
