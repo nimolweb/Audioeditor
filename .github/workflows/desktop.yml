@@ -59,6 +59,7 @@ jobs:
             src-tauri/target/debug/build
             src-tauri/target/debug/.fingerprint
           key: wavecut-${{ matrix.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}-1
+          restore-keys: wavecut-${{ matrix.os }}-
       - name: Render the Windows reference with the original C# engine
         if: runner.os == 'Windows'
         run: python3 tests/compare.py reference

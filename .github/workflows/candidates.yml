@@ -34,6 +34,7 @@ jobs:
             src-tauri/target/release/build
             src-tauri/target/release/.fingerprint
           key: release-${{ matrix.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}-1
+          restore-keys: release-${{ matrix.os }}-
       - name: Prepare preview
         run: |
           cd src-tauri
