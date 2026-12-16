@@ -19,12 +19,6 @@
       "9d2baaf867088508d4a3458e61eeb30e945c4ad8016025545f66c4b5aaef0a61",
       "imageio_ffmpeg/binaries/ffmpeg-macos-x86_64-v7.1",
       "4a4a968b98859588e98500ae25973d80a5ca5eed0724222b9f76360dcb72a001"
-    ],
-    "librnnoise.dylib": [
-      "pyrnnoise-0.4.6-py3-none-macosx_26_0_universal2.whl",
-      "6110acdbb1aa992fc4122cc5a23d8efa07553abca9cd867c11cb2a64c94f73e8",
-      "pyrnnoise-0.4.6.data/purelib/pyrnnoise/librnnoise.dylib",
-      "b0b0f3c038b8106f04c638596bd8d6594bddaeeaef5db39c5b401de80334efee"
     ]
   },
   "macos-aarch64": {
@@ -33,12 +27,6 @@
       "b1ae3173414b5fc5f538a726c4e48ea97edc0d2cdc11f103afee655c463fa742",
       "imageio_ffmpeg/binaries/ffmpeg-macos-aarch64-v7.1",
       "6d175a4743ca50256e89a8cdd731100f9cee33bd79aeea46894d209410dc6617"
-    ],
-    "librnnoise.dylib": [
-      "pyrnnoise-0.4.6-py3-none-macosx_26_0_universal2.whl",
-      "6110acdbb1aa992fc4122cc5a23d8efa07553abca9cd867c11cb2a64c94f73e8",
-      "pyrnnoise-0.4.6.data/purelib/pyrnnoise/librnnoise.dylib",
-      "b0b0f3c038b8106f04c638596bd8d6594bddaeeaef5db39c5b401de80334efee"
     ]
   }
 }

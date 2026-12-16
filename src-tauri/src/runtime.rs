@@ -1,5 +1,6 @@
 //! Only resources in the trusted app installation can be used as native code.
 //! The renderer cannot supply a library, a command line, or an executable path.
+#[cfg(windows)]
 use libloading::Library;
 use sha2::{Digest, Sha256};
 use std::{env::consts, ffi::{c_int, c_void}, fs, io, path::{Path, PathBuf}, ptr::NonNull};
@@ -34,6 +35,7 @@ type Process = unsafe extern "C" fn(*mut c_void, *mut f32, *const f32) -> f32;
 type Destroy = unsafe extern "C" fn(*mut c_void);
 
 pub struct Voice {
+    #[cfg(windows)]
     _library: Library,
     create: Create,
     process: Process,
@@ -41,8 +43,25 @@ pub struct Voice {
 }
 
 impl Voice {
+    #[cfg(target_os = "macos")]
+    pub fn open(_: &Path) -> AudioResult<Self> {
+        // Both Mac architectures link the verified Xiph 0.2 model statically.
+        extern "C" {
+            fn rnnoise_get_frame_size() -> c_int;
+            fn rnnoise_create(model: *mut c_void) -> *mut c_void;
+            fn rnnoise_process_frame(state: *mut c_void, out: *mut f32, input: *const f32) -> f32;
+            fn rnnoise_destroy(state: *mut c_void);
+        }
+        // SAFETY: no arguments, and the linked ABI uses an int count.
+        if unsafe { rnnoise_get_frame_size() } != VOICE_FRAME as c_int {
+            return Err(AudioError::Unsupported);
+        }
+        Ok(Self { create: rnnoise_create, process: rnnoise_process_frame, destroy: rnnoise_destroy })
+    }
+
+    #[cfg(windows)]
     pub fn open(dir: &Path) -> AudioResult<Self> {
-        let path = checked(dir, if cfg!(windows) { "rnnoise.dll" } else { "librnnoise.dylib" })?;
+        let path = checked(dir, "rnnoise.dll")?;
         let unsupported = |_| AudioError::Unsupported;
         // SAFETY: absolute hash-checked builds with the RNNoise C ABI. Retain the
         // library for all function pointers and borrow it for every live state.
@@ -114,6 +133,9 @@ mod tests {
             fs::write(temp.path().join(name), b"invalid").unwrap();
         }
         assert!(ffmpeg(temp.path()).is_err());
+        #[cfg(windows)]
         assert!(Voice::open(temp.path()).is_err());
+        #[cfg(target_os = "macos")]
+        assert!(Voice::open(temp.path()).is_ok()); // no dylib is loaded
     }
 }
