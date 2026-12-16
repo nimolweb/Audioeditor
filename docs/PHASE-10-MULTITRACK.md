@@ -1,0 +1,34 @@
+# Phase 10 · Wavecut 1.3.0 Preview 3
+
+Private development build for Windows x64, Intel Mac, Apple Silicon and desktop browsers. The [desktop source](https://github.com/nimolweb/Audioeditor/commit/54bbbcd3dd16404fe0f8b4484c9a904868135b01) includes the same multitrack engine and interface as the [Web package](https://github.com/nimolweb/Audioeditor/commit/532a0083e50eb33ae8d337ac41d2a3ad56cad7dd). The second revision changes only the Web test and instructions. The package names use Preview 3. The internal desktop crate and About string remain 1.3.0-dev.2. The macOS bundle build is 130.3.
+
+## What changed
+
+- [Phases 1–8](PHASE-8-PREVIEW.md) preserved the original Windows baseline, built the shared Rust and desktop engines, added Web and exercised cross-platform editing. [Phase 9](PHASE-9-DEVICE-CHECKS.md) introduced the device checker and corrected M4A lengths. Use Preview 3 in place of older Intel Mac packages.
+- Select **Multitrack** to open the second workspace. **Add audio** and file drops support multiple files. Each file opens on its own row. Desktop paths stay within the host file picker or a one-use drop grant. The same clip storage supports both views.
+- The shared timeline uses integer frames at 48 kHz. Drag a clip between rows or along the timeline. Click a clip and press **S** to split it. Drag the bottom divider of any row to adjust its height between 68 and 640 pixels. Use the keyboard arrows on a focused divider. Double-click to restore 176 pixels.
+- Volume, balance, mute and solo control the audible mix. Effects process each clip in a track. Recording adds a separate take at the playhead. Playback and export use one block mixer. Out-of-range output is clipped, with a visible warning. Reduce volumes if needed.
+- **Save project** writes placed audio and a versioned track layout in WCV1. **Add audio** can reopen the resulting .wavecut file by itself. Use Preview 3 for these files. Older installations can interpret the PCM as one continuous sequence. Undo, redo, clipboard, monitoring and recording state are not part of a saved session.
+- **Export mix** writes a separate stereo WAV 16-bit, WAV 24-bit, MP3, FLAC, M4A, OGG or Opus file. It leaves the editor and source clips available.
+- Projects support up to 64 tracks, 2,048 placed clips, 60 undo steps and 24 hours on the timeline, subject to metadata, disk and memory limits. The Web version has a 96 MiB bound for combined project audio when saving, a separate 96 MiB bound on the rendered mix and 192 MiB retained across both workspaces. Save explicitly. Automatic recovery and in-browser storage apply to the single-track editor.
+
+## Intel helper
+
+The earlier Intel imageio-ffmpeg helper contained the nonfree configure flag. Keep earlier images private. [FFmpeg licensing](https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md) explains the restriction. Preview 3 builds the Intel audio helper locally from verified FFmpeg 7.1.6, libogg, libvorbis, Opus and LAME sources. The build checks license output, architecture, runtime links and 13 audio containers. The tool's per-build SHA-256 is compiled into the editor and used again when packaging. The signing and toolchain environment can change a rebuild's digest. The private handoff contains those upstream source archives and the build recipe.
+
+## Verification
+
+| Check | Evidence |
+| --- | --- |
+| [Windows baseline](https://github.com/nimolweb/Audioeditor/actions/runs/49921236732), [shared interface](https://github.com/nimolweb/Audioeditor/actions/runs/49921236805) and [Rust audio tests](https://github.com/nimolweb/Audioeditor/actions/runs/49921236840) | Passed after staging the new workspace. The certified legacy app files remain unchanged. |
+| [Browser tests](https://github.com/nimolweb/Audioeditor/actions/runs/49921236806) | Chromium, Edge, Firefox and WebKit passed independent row resizing, move, split, history, mixer controls, effects, themes and preservation of the single-track edit. The WebKit test reads the live rows after pointer release. The first row reached 128 pixels and both other rows stayed at 176. Chromium also exercised multi-file selection, project download, reopening with the same heights and mix export. Safari ran its own editing, track collapse and return-to-single-track checks. |
+| [Installers](https://github.com/nimolweb/Audioeditor/actions/runs/49920643254) | Windows install, launch, Start menu and uninstall passed. The portable build matched all 15 installed files. Both Mac installers passed disk verification, mounting, copying, architecture, ad-hoc signing checks, 17-file inventory comparisons and launch. |
+| [Dependency checks](https://github.com/nimolweb/Audioeditor/actions/runs/49919275853) and [notice inventory](https://github.com/nimolweb/Audioeditor/actions/runs/49917694872) | The registry manifests and four Rust lockfiles matched the review. The private inventory includes 404 package records and 223 distinct archived documents. Supplemental references are recorded separately for 35 package archives. |
+| Local package verification | The downloaded web application passed launcher and offline asset checks. A saved and reopened two-track speech fixture matched all 240,000 expected stereo samples across a split, a gap and an overlap. All seven formats reopened at 120,000 frames for that fixture. These are fixture results. External encoders, rates and lossy formats can differ. The five independently recalculated SHA-256 values match the build logs. |
+| [Desktop checks](https://github.com/nimolweb/Audioeditor/actions/runs/49921236828) | Each of three native targets passed 16 Rust tests and the actual webview smoke test. The smoke test switched editors, changed one track to 68 pixels with the other still at 176, used mute, solo, undo and redo, and preserved the original single-track edit. The [effect comparisons](https://github.com/nimolweb/Audioeditor/actions/runs/49921236828/job/153869022102) passed 31 cases on each Mac against Windows. All frame counts matched. The largest measured level difference was 0.08218 dB. |
+
+## Private use and verification
+
+Check the [five SHA-256 digests](WAVECUT-PREVIEW3-SHA256.txt) before opening the packages. The build artifacts are private. This repository contains source and test documentation. No public release, site deployment, main-branch merge or signing service was used. The development apps have no Windows publisher signature or Apple notarization. macOS 15 or later is required. Windows uses WebView2. The desktop and browser packages keep URL import and automatic updates disabled.
+
+These tests exercise simulated or preexisting local audio. They do not independently verify physical speakers or microphones on a particular machine. Test a copy of important work and keep the original audio. Before wider distribution, review applicable licensing, attribution, model and source obligations for each target, plus platform signing requirements.

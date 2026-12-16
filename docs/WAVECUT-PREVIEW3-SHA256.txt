@@ -1,0 +1,5 @@
+359aec7388ed39aad944d6c8f261710474ad7624def372c220b5a3bfdf9887a1  Wavecut-1.3.0-preview3-macOS-arm64.dmg
+3438b169fe23af094108c6f524aa379601bc7c31d4c58c04324957a91c2843e2  Wavecut-1.3.0-preview3-macOS-x86_64.dmg
+8e6c751c35cb4c67ea3eb0f17bee8b578ee7afb24a87a3e04d2cdb59b1de2cb9  Wavecut-1.3.0-preview3-Windows-x64.msi
+6dca92a9d7d99820b6d344d0b85b88a08ca00531a30a2b3067fec97175e70fa7  Wavecut-1.3.0-preview3-Windows-x64.zip
+4ec6e1bc5007ec81d51afb87db838ed4fcca7fa06b2f6842b201651111f55884  Wavecut-1.3.0-preview3-Web.zip
