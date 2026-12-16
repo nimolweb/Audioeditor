@@ -103,4 +103,55 @@ jobs:
           if ($LASTEXITCODE -or @($codecs -match 'PASS codec parity').Count -ne 14) { throw 'Rust codec parity failed' }
           & .\work\CodecGolden.exe verify work\codec-golden | Tee-Object -Variable reopened
           if ($LASTEXITCODE -or @($reopened -match 'PASS codec C# reopens').Count -ne 14) { throw 'Original engine reopen failed' }
+      - name: Verify optimized Rust core with all Windows fixtures enabled
+        run: |
+          $env:WAVECUT_FFMPEG = (Resolve-Path deps\ffmpeg.exe).Path
+          $env:WAVECUT_CODEC_DIR = (Resolve-Path work\codec-golden).Path
+          $env:WAVECUT_GOLDEN_DIR = (Resolve-Path work\rust-golden).Path
+          cargo test --release --locked --offline --quiet --manifest-path audio-core/Cargo.toml -- --include-ignored | Tee-Object -Variable core
+          if ($LASTEXITCODE) { throw 'Optimized Rust core failed' }
+          $total = 0
+          foreach ($line in $core) {
+            if ($line -match '^test result: ok\. (\d+) passed; 0 failed; 0 ignored;') { $total += [int]$Matches[1] }
+          }
+          if ($total -lt 51 -or ($core -match '[1-9][0-9]* ignored;')) { throw "Unexpected optimized suite count $total" }
+          Write-Output "PASS optimized Windows core $total tests, zero ignored"
+          & .\work\RustGolden.exe verify work\rust-golden
+          if ($LASTEXITCODE) { throw 'Optimized session reopen failed' }
+          & .\work\CodecGolden.exe verify work\codec-golden | Out-Null
+          if ($LASTEXITCODE) { throw 'Optimized codec readback failed' }
+      - name: Verify optimized voice and complete cross-engine edit
+        run: |
+          $env:WAVECUT_FFMPEG = (Resolve-Path deps\ffmpeg.exe).Path
+          $env:WAVECUT_CODEC_DIR = (Resolve-Path work\codec-golden).Path
+          $env:WAVECUT_VOICE_DIR = (Resolve-Path work\voice-golden).Path
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $compiler /nologo /optimize+ /platform:x64 /out:work\EngineGolden.exe /reference:System.Web.Extensions.dll desktop\Engine.cs desktop\VoiceCleaner.cs tests\EngineGolden.cs
+          if ($LASTEXITCODE) { throw 'Complete reference compiler failed' }
+          & .\work\EngineGolden.exe generate work\codec-golden
+          if ($LASTEXITCODE) { throw 'Complete reference generation failed' }
+          $build = cargo test --release --locked --offline --manifest-path native/rnnoise/Cargo.toml --test windows --test engine --no-run --message-format=json-render-diagnostics
+          if ($LASTEXITCODE) { throw 'Optimized voice build failed' }
+          $tests = @($build | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable })
+          $pin = '2ed431c1e2924d7f8c0e2b785d8f3a55a84b9cdda649b0e7a82392636244ec1d'
+          foreach ($suite in 'windows','engine') {
+            $item = @($tests | Where-Object { $_.target.name -eq $suite })
+            if ($item.Count -ne 1) { throw "Expected one executable for $suite" }
+            $exe = $item[0].executable
+            $dest = Join-Path (Split-Path -Parent $exe) 'rnnoise.dll'
+            Copy-Item -LiteralPath deps\rnnoise.dll -Destination $dest -Force
+            if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -ne $pin) { throw 'Optimized RNNoise DLL mismatch' }
+            $output = & $exe --nocapture
+            $exit = $LASTEXITCODE
+            if ($exit) { $output; throw "Optimized $suite failed" }
+            if ($suite -eq 'windows') {
+              if (@($output -match 'PASS voice .* max_abs_error=').Count -ne 24) { throw 'Missing optimized voice comparisons' }
+              Write-Output 'PASS optimized Windows voice 24 comparisons'
+            } else {
+              $output
+              if (@($output -match 'PASS pipeline Rust').Count -ne 2) { throw 'Missing end-to-end results' }
+            }
+          }
+          & .\work\EngineGolden.exe verify work\codec-golden
+          if ($LASTEXITCODE) { throw 'Complete original engine readback failed' }
       # Fixtures remain on the ephemeral runner, no artifact upload or publication.

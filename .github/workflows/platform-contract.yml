@@ -22,3 +22,5 @@ jobs:
         run: cargo test --locked --offline --manifest-path audio-core/Cargo.toml
       - name: Compile Rust PCM contract
         run: cargo build --locked --offline --manifest-path audio-core/Cargo.toml
+      - name: Repeat core tests with optimizations
+        run: cargo test --release --locked --offline --quiet --manifest-path audio-core/Cargo.toml
