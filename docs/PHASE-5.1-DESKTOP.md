@@ -58,6 +58,37 @@ cargo build --locked
 
 The smoke feature starts the editor with an automated UI exercise and exits. The final build removes that feature. Keep smoke builds out of distribution. The [desktop workflow](../.github/workflows/desktop.yml) runs on development pushes with read-only repository permissions.
 
+## Phase 5.1 results on 16 December 2026
+
+All four workflows for [the tested code](https://github.com/nimolweb/Audioeditor/commit/4c9493d219b5f33c471fee3e8f3fa5cd9b3aa3a8) passed. This completes the first development integration. Release readiness remains open.
+
+Each machine in the [native desktop run](https://github.com/nimolweb/Audioeditor/actions/runs/49736768987) passed 10 JavaScript checks, eight Rust tests, an automated session in its actual system webview, and a normal development build without the test harness. The webview exercised both themes, the platform selection shortcut, waveform and spectrum, offline stereo Web Audio playback, reversing a selection, undo and redo, voice cleanup, a recording block and rejection of a renderer-provided path. The Rust tests covered cancellation, clip release, WCV1 save and reopen with Khmer metadata, and local codecs using test destinations.
+
+| Runner | Voice timing shift in samples | Noise reduction in test pause | Mean speech level change |
+| --- | ---: | ---: | ---: |
+| [Windows x64](https://github.com/nimolweb/Audioeditor/actions/runs/49736768987/job/153215636548) | 0 | 117.611 dB | -0.417 dB |
+| [macOS 15 Intel](https://github.com/nimolweb/Audioeditor/actions/runs/49736768987/job/153215636791) | 0 | 60.655 dB | -0.347 dB |
+| [macOS 26 Apple Silicon](https://github.com/nimolweb/Audioeditor/actions/runs/49736768987/job/153215636986) | 0 | 61.002 dB | -0.347 dB |
+
+These measurements use the included practice speech plus deterministic noise, with 106 voiced blocks. Limits were less than three samples of absolute shift, more than 10 dB noise reduction and less than 4 dB absolute mean speech change. The measured difference between the Mac and Windows results warrants further audio comparison. The test uses a different noise sequence from the Phase 4 Windows fixtures.
+
+On each runner, pitch adjustment by two semitones kept 96,000 frames. Pitch-preserving speed at 1.25× returned 76,800 frames. Reopening each two-second export returned 96,000 frames for WAV 16-bit, WAV 24-bit, MP3, FLAC, Ogg Vorbis and Opus. M4A AAC returned 96,256 frames.
+
+- The [shared contract](https://github.com/nimolweb/Audioeditor/actions/runs/49736768899) passed the existing seven adapter tests and 47 Linux core tests in each configuration.
+- The [Rust foundation](https://github.com/nimolweb/Audioeditor/actions/runs/49736768963) passed all 51 optimized Windows core tests and 24 optimized voice comparisons. The 104,576-frame reference edit had zero measured PCM error on memory and disk. Cancellation and timeout both reaped active FFmpeg children.
+- The [Windows 1.2.2 baseline](https://github.com/nimolweb/Audioeditor/actions/runs/49736768878) passed 27 audio, 18 voice, 18 update and 87 UI checks. The runner checked 30 files per package and matched both package hashes to the generated manifest.
+- The Intel RNNoise build uses baseline SSE/SSE2 instructions. Its compiler suggests additional CPU-specific optimizations. The older regression workflows also report a checkout action runtime deprecation warning.
+
+### Windows 1.2.2 regression package hashes
+
+These runner measurements apply only to the original Windows regression build. The Tauri workflow built development executables for testing and uploaded no installers.
+
+```text
+D37ED05D193ECF8FC316F32FFD51CBA33BC82C557239DBE50EF32E022676E5D1  Wavecut-Setup-x64.msi
+C26834239E127746A09E9C0BE04DF66B044ED4702D800196FED8558AA19B21CD  Wavecut-Portable-x64.zip
+3366171B6CEAAFF590C9BF5F443F91EA4B1E3AE6F6FB1CD53B143A8C06396066  wavecut-update.json
+```
+
 ## Remaining work before distribution
 
 - Test the physical microphone, permission denial and device removal, audible playback, drag-and-drop, interactive open and save dialogs, overwrite confirmation and unsaved-change prompts. The automated recording input comes from PCM blocks. Offline Web Audio rendering does not exercise speakers.
