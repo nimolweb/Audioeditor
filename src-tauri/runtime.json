@@ -13,14 +13,6 @@
       "2ed431c1e2924d7f8c0e2b785d8f3a55a84b9cdda649b0e7a82392636244ec1d"
     ]
   },
-  "macos-x86_64": {
-    "ffmpeg": [
-      "imageio_ffmpeg-0.6.0-py3-none-macosx_10_9_intel.macosx_10_9_x86_64.whl",
-      "9d2baaf867088508d4a3458e61eeb30e945c4ad8016025545f66c4b5aaef0a61",
-      "imageio_ffmpeg/binaries/ffmpeg-macos-x86_64-v7.1",
-      "4a4a968b98859588e98500ae25973d80a5ca5eed0724222b9f76360dcb72a001"
-    ]
-  },
   "macos-aarch64": {
     "ffmpeg": [
       "imageio_ffmpeg-0.6.0-py3-none-macosx_11_0_arm64.whl",

@@ -24,7 +24,7 @@ ARCH = "x64" if WIN else platform.machine()
 EXE = "Wavecut.exe" if WIN else "Wavecut"
 VER = "1.3.0"
 LABEL = "Wavecut Preview"
-NAME = "Wavecut-1.3.0-preview2"
+NAME = "Wavecut-1.3.0-preview2a"
 run = lambda *args, **kw: subprocess.run(args, check=True, **kw)
 
 
@@ -40,7 +40,11 @@ def inventory(root):
 def copy_runtime(folder):
     runtime = folder / "runtime"
     runtime.mkdir(parents=True, exist_ok=True)
-    pins = json.loads((APP / "runtime.json").read_text())
+    pin_file = APP / "runtime.json"
+    if not WIN and ARCH == "x86_64":
+        pin_file = APP / "target/release/runtime/runtime.json"
+        shutil.copy2(pin_file.with_name("Intel-sources.zip"), OUT/(NAME+"-Intel-sources.zip"))
+    pins = json.loads(pin_file.read_text())
     target = "windows-x86_64" if WIN else "macos-" + ("aarch64" if ARCH=="arm64" else ARCH)
     for name, (_, _, _, checksum) in pins[target].items():
         binary = runtime / name
@@ -49,7 +53,7 @@ def copy_runtime(folder):
     licenses = folder / "licenses"
     shutil.copytree(ROOT / "licenses", licenses)
     shutil.copy2(ROOT / "ci/THIRD-PARTY.md", licenses)
-    shutil.copy2(APP / "runtime.json", licenses)
+    shutil.copy2(pin_file, licenses)
     metadata = json.loads(subprocess.check_output(["cargo","metadata","--locked","--format-version","1",
         "--manifest-path",str(APP/"Cargo.toml")]))
     packages = [{"name":p["name"],"version":p["version"],"license":p["license"],
@@ -158,7 +162,7 @@ def macos(tmp):
     shutil.copy2(APP/"target/release/wavecut-desktop",binary)
     config=plistlib.loads((APP/"Info.plist").read_bytes())
     config.update(CFBundleName=LABEL,CFBundleDisplayName=LABEL,CFBundleExecutable=EXE,CFBundlePackageType="APPL",
-                  CFBundleIdentifier="com.nimolweb.wavecut.dev",CFBundleShortVersionString=VER,CFBundleVersion="130.2",
+                  CFBundleIdentifier="com.nimolweb.wavecut.dev",CFBundleShortVersionString=VER,CFBundleVersion="130.3",
                   CFBundleIconFile="Wavecut.icns",LSMinimumSystemVersion="15.0",NSHighResolutionCapable=True)
     (contents/"Info.plist").write_bytes(plistlib.dumps(config))
     icons=tmp/"Wavecut.iconset"

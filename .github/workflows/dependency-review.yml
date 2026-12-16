@@ -2,7 +2,7 @@ name: Wavecut dependency review
 on:
   push:
     branches: [development/v1.3.0]
-    paths: ['.github/workflows/dependency-review.yml','ci/review.py','**/Cargo.lock','web/package-lock.json','src-tauri/runtime.json']
+    paths: ['.github/workflows/dependency-review.yml','ci/review.py','**/Cargo.lock','web/package-lock.json','src-tauri/runtime.json','src-tauri/intel_audio.py']
 permissions:
   contents: read
 jobs:

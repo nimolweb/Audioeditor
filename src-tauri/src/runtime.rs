@@ -13,7 +13,13 @@ fn checked(dir: &Path, name: &str) -> AudioResult<PathBuf> {
         || !fs::symlink_metadata(&path).map_err(io_err)?.is_file() {
         return Err(AudioError::Io);
     }
-    let pins: serde_json::Value = serde_json::from_str(include_str!("../runtime.json"))
+    #[cfg(all(target_os = "macos", target_arch = "x86_64", debug_assertions))]
+    const PINS: &str = include_str!("../target/debug/runtime/runtime.json");
+    #[cfg(all(target_os = "macos", target_arch = "x86_64", not(debug_assertions)))]
+    const PINS: &str = include_str!("../target/release/runtime/runtime.json");
+    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+    const PINS: &str = include_str!("../runtime.json");
+    let pins: serde_json::Value = serde_json::from_str(PINS)
         .map_err(|_| AudioError::Unsupported)?;
     let target = format!("{}-{}", consts::OS, consts::ARCH);
     let digest = pins[&target][name][3].as_str().ok_or(AudioError::Unsupported)?;

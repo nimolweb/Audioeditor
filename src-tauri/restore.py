@@ -22,9 +22,12 @@ def download(url):
 def restore(profile):
     arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(platform.machine().lower(), platform.machine().lower())
     target = {"win32": "windows", "darwin": "macos"}[sys.platform] + "-" + arch
-    files = json.loads((ROOT / "runtime.json").read_text())[target]
     dest = ROOT / "target" / profile / "runtime"
     dest.mkdir(parents=True, exist_ok=True)
+    if target == "macos-x86_64":
+        from intel_audio import build
+        return build(dest)
+    files = json.loads((ROOT / "runtime.json").read_text())[target]
     for name, (wheel, archive_hash, member, digest) in files.items():
         path = dest / name
         if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:

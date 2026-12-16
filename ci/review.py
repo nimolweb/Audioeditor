@@ -4,6 +4,13 @@ from pathlib import Path
 
 def digest(s):
     return re.fullmatch(r"[a-f0-9]{64}",s)
+import ast
+script=ast.parse(Path("src-tauri/intel_audio.py").read_text())
+archives=next(n.value for n in script.body if isinstance(n,ast.Assign) and n.targets[0].id=="SOURCES")
+assert {key.value.split("-")[0] for key in archives.keys}=={"libogg","libvorbis","lame","opus","ffmpeg"}
+for key,values in zip(archives.keys,archives.values):
+    assert re.fullmatch(r"[a-f0-9]{64}(?:[a-f0-9]{64})?",values.elts[0].value)
+    print("PASS Intel source integrity pin",key.value)
 for target,files in json.loads(Path("src-tauri/runtime.json").read_text()).items():
     for name,(wheel,archive,member,binary) in files.items():
         assert digest(binary) and digest(archive)
