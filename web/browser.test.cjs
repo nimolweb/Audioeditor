@@ -5,26 +5,31 @@ const fs=require('node:fs');
 const http=require('node:http');
 const path=require('node:path');
 const root=path.resolve('site');
-const server=http.createServer((req,res)=>{
+const makeServer=()=>http.createServer((req,res)=>{
   const name=req.url==='/'?'index.html':req.url.slice(1);
   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(root,name)))return res.writeHead(404).end();
   const mime={js:'application/javascript',wasm:'application/wasm',html:'text/html',css:'text/css',svg:'image/svg+xml',flac:'audio/flac'};
+  res.setHeader('Cache-Control','no-store');
   res.setHeader('Content-Type',mime[name.split('.').pop()]||'application/octet-stream');
   fs.createReadStream(path.join(root,name)).pipe(res);
 });
-async function verify(browserName,port){
+async function verify(browserName){
+  const server=makeServer();
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const port=server.address().port;
   const full=browserName==='chromium',errors=[];
   const engine={chromium,firefox,webkit,msedge:chromium}[browserName];
+  let watchdog;
   const browser=await engine.launch({headless:true,channel:browserName==='msedge'?'msedge':undefined,
     args:full?['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']:[]});
   try{
     const context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:800}});
     const page=await context.newPage();
     page.setDefaultTimeout(12000);
-    const watchdog=setTimeout(()=>{console.error('TIMEOUT',browserName);browser.close();},135000);
+    watchdog=setTimeout(()=>{console.error('TIMEOUT',browserName);browser.close();},95000);
     watchdog.unref();
     console.log('BEGIN',browserName,browser.version());
-    page.on('console',m=>{if(m.type()==='error')console.log(browserName,'console',m.text().slice(0,220));});
+    page.on('console',m=>{if(m.type()==='error'||m.text().startsWith('encoded'))console.log(browserName,'console',m.text().slice(0,220));});
     page.on('pageerror',e=>{console.log(browserName,'page error',e.message);errors.push(e.message);});
     page.on('dialog',d=>d.accept());
     page.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:'+port+'/')&&!r.url().startsWith('blob:'))errors.push('External request');});
@@ -85,8 +90,9 @@ async function verify(browserName,port){
       }catch(e){console.log('FAIL',browserName,key,e.message.slice(0,270));errors.push(key);}
     }
     // Test every encoder independently of the browser's multi-download policy.
-    if(full)for(const format of ['wav','wav24','mp3','flac','m4a','ogg','opus']){
+    if(full)for(const format of ['opus','wav','wav24','mp3','flac','m4a','ogg']){
       try {
+        console.log('BEGIN codec',format);
         const frames=await page.evaluate(async format=>{
           const execute=(message,bytes)=>new Promise((resolve,reject)=>{
             const w=new Worker('worker.js');
@@ -97,6 +103,7 @@ async function verify(browserName,port){
           });
           const source=await rpc('pcm',{parts});
           const bytes=await execute({op:'export',format,rate:48000,channels:2,bitrate:128,tags},new Uint8Array(source.buffer));
+          console.log('encoded',format,bytes.byteLength);
           const decoded=await execute({op:'decode'},bytes);
           const out=new Float32Array(decoded.buffer);
           if(!out.every(Number.isFinite)||!out.some(x=>Math.abs(x)>.01))throw Error('Invalid decoded audio');
@@ -141,7 +148,11 @@ async function verify(browserName,port){
     });
     await page.waitForFunction(()=>navigator.serviceWorker?.controller,null,{timeout:15000});
     console.log('PASS',browserName,'service worker ready');
-    await context.setOffline(true);
+    // Close the actual HTTP listener. This also tests worker startup without
+    // relying on per-engine emulated network settings.
+    server.close();
+    server.closeAllConnections();
+    assert.equal(server.listening,false);
     await page.reload({waitUntil:'load',timeout:15000});
     await page.evaluate(async()=>{
       await act('localOpen');
@@ -152,11 +163,12 @@ async function verify(browserName,port){
     console.log('PASS',browserName,'offline reload and edit at 960x680');
     assert.deepEqual(errors,[]);
     clearTimeout(watchdog);console.log('PASS browser',browserName,browser.version());
-  }finally{await browser.close();}
+  }finally{
+    clearTimeout(watchdog);
+    if(server.listening){server.close();server.closeAllConnections();}
+    await browser.close();
+  }
 }
-server.listen(0,'127.0.0.1',async()=>{
-  const port=server.address().port;
-  const results=await Promise.allSettled(process.argv.slice(2).map(b=>verify(b,port)));
+Promise.allSettled(process.argv.slice(2).map(verify)).then(results=>{
   for(const r of results)if(r.status==='rejected'){console.error(r.reason);process.exitCode=1;}
-  server.close();
 });

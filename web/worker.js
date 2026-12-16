@@ -54,6 +54,7 @@ async function encode(bytes,m) {
   check(Object.hasOwn(codecs,m.format)&&[1,2].includes(m.channels)&&[22050,32000,44100,48000].includes(m.rate)
     &&[64,96,128,160,192,256,320].includes(m.bitrate),'Invalid export settings.');
   const args=[...raw,'-i','input','-ac',String(m.channels),'-ar',String(m.rate),'-c:a',codecs[m.format]];
+  if(m.format==='opus')args.push('-application','audio','-compression_level','5','-f','ogg');
   if(m.format==='ogg')args.push('-q:a',String(Math.min(10,Math.max(0,(m.bitrate-64)/24))));
   if(['mp3','m4a','opus'].includes(m.format))args.push('-b:a',m.bitrate+'k');
   for(const key of ['artist','title','date','album','genre','track','comment'])

@@ -32,6 +32,9 @@ write("index.html",edit(read("index.html"),[
     ('<script src="updates.js" defer></script>',''),
     ('<title>Wavecut</title>', '<title>Wavecut Web</title><link rel="icon" href="logo.svg">')]))
 shared=read("editor.js").split("async function startRecording(){")[0]
+# ResizeObserver can run before the deferred UI initialization in Firefox.
+write("wave.js",edit(read("wave.js"),[
+    ("new ResizeObserver(()=>{drawWave();", "new ResizeObserver(()=>{if(!$('#zoom'))return;drawWave();")]))
 write("editor.js",edit(shared,[
     ("WavecutPlatform.webview(window.chrome&&window.chrome.webview)||WavecutPlatform.unavailable()","WavecutWeb.transport"),
     ("function floats(b64){","function floats(b64){\n  if(b64 instanceof Float32Array)return b64;"),
