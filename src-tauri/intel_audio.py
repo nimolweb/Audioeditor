@@ -68,6 +68,11 @@ def build(dest):
                     flags = ["--disable-oggtest", "--with-ogg="+str(prefix)]
                 if name.startswith("opus"):
                     flags = ["--disable-extra-programs","--disable-doc"]
+                # Old libvorbis autoconf adds a flag removed from Apple's linker.
+                cfg = src/"configure"
+                data = cfg.read_bytes()
+                if b"-force_cpusubtype_ALL" in data:
+                    cfg.write_bytes(data.replace(b"-Wl,-force_cpusubtype_ALL",b"").replace(b"-force_cpusubtype_ALL",b""))
                 run("./configure","--prefix="+str(prefix),"--disable-shared","--enable-static",*flags)
                 run("make",jobs)
                 run("make","install")
