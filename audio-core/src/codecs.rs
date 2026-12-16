@@ -107,7 +107,19 @@ fn tags(text: &str) -> AudioResult<CodecTags> {
 fn granted(path: &Path) -> AudioResult<()> {
     if !path.is_absolute() || path.file_name().is_none() { return Err(AudioError::Io); }
     #[cfg(windows)]
-    if path.file_name().unwrap().to_string_lossy().contains(':') { return Err(AudioError::Io); }
+    {
+        use std::path::{Component, Prefix};
+        // Reject UNC/device namespaces before touching the filesystem. Hosts
+        // must still exclude mapped network drives from the granted roots.
+        let mut parts = path.components();
+        match parts.next() {
+            Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) => {}
+            _ => return Err(AudioError::Io),
+        }
+        if parts.any(|p| p.as_os_str().to_string_lossy().contains(':')) {
+            return Err(AudioError::Io);
+        }
+    }
     directory(path.parent().ok_or(AudioError::Io)?)?;
     target_ok(path)
 }
@@ -272,6 +284,15 @@ mod tests {
         for (k,v) in [("url", "no".into()), ("title", "a\0b".into()), ("artist", "a".repeat(1025))] {
             opts.tags = CodecTags::from([(k.into(), v)]);
             assert!(bad(&opts, "x.wav"));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reject_network_namespace_and_alternate_stream() {
+        for p in [r"\\invalid.invalid\share\file.wav", r"\\?\UNC\invalid.invalid\share\file.wav",
+                  r"\\.\PhysicalDrive0", r"C:\folder\file:stream.wav", r"C:\folder:stream\file.wav"] {
+            assert_eq!(granted(Path::new(p)), Err(AudioError::Io));
         }
     }
 

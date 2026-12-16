@@ -101,6 +101,57 @@ fn windows_codec_roundtrips() {
         assert_eq!(files(&work), baseline);
         println!("PASS codec quotas, invalid data, rollback and cleanup {backend}");
 
+        // Exercise the public API as well as the low-level paced child test.
+        // A nonempty encoded output identifies the active encoder, excluding staging.
+        let interrupt = CancelToken::default();
+        let long = make(8_000_000, 16_000_000);
+        let target = root.join("keep.opus");
+        fs::write(&target, b"previous export").unwrap();
+        let started = files(&root);
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            use std::sync::atomic::Ordering;
+            let observer = scope.spawn(|| {
+                let start = std::time::Instant::now();
+                while !done.load(Ordering::Acquire) && start.elapsed() < Duration::from_secs(60) {
+                    for entry in fs::read_dir(&work).unwrap().flatten() {
+                        let path = entry.path().join("encoded.bin");
+                        if fs::metadata(path).is_ok_and(|m| m.len() > 0) {
+                            interrupt.cancel();
+                            return true;
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                false
+            });
+            let result = long.export(&s, &[p; 32], &settings(AudioFormat::Opus), &target, &interrupt);
+            done.store(true, Ordering::Release);
+            assert!(observer.join().unwrap(), "did not observe encoded data");
+            assert_eq!(result, Err(AudioError::Cancelled));
+        });
+        assert_eq!(fs::read(&target).unwrap(), b"previous export");
+        assert_eq!(files(&root), started);
+        assert_eq!(files(&work), baseline);
+        assert_eq!(s.samples(&[p]).unwrap(), source);
+        println!("PASS codec active export cancelled after encoded data, destination intact {backend}");
+
+        // Stereo values on an exact int16 grid catch channel mixups and range reordering.
+        let exact: Vec<u8> = (0..4800).flat_map(|i| [
+            ((i % 211 - 105) * 128) as f32 / 32768.0,
+            ((i % 137 - 68) * 192) as f32 / 32768.0,
+        ]).flat_map(f32::to_le_bytes).collect();
+        let part = s.insert_pcm_le(&exact).unwrap();
+        let ranges = [Part { start: 700, length: 1700, ..part }, Part { start: 12, length: 1100, ..part }];
+        let mut lossless = settings(AudioFormat::Wav16);
+        lossless.rate = 48000;
+        codec.export(&s, &ranges, &lossless, &old, &ct).unwrap();
+        let (reopened, _) = make(2800, 16_000_000).import(&mut s, &old, &ct).unwrap();
+        assert_eq!(reopened.length, 2800);
+        assert!(s.samples(&[reopened]).unwrap() == s.samples(&ranges).unwrap());
+        s.release_except(&[p.id]).unwrap();
+        println!("PASS codec exact-fit WAV ordered stereo PCM {backend}");
+
         let mut mono = settings(AudioFormat::Wav24);
         mono.rate = 32000;
         mono.channels = 1;
