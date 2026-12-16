@@ -61,4 +61,31 @@ jobs:
           $env:WAVECUT_FFMPEG = (Resolve-Path deps\ffmpeg.exe).Path
           cargo test --locked --offline --manifest-path audio-core/Cargo.toml --test windows_advanced -- --ignored --nocapture
           if ($LASTEXITCODE) { throw 'Advanced effect golden comparison failed' }
+      - name: Verify pinned RNNoise and generate Windows voice references
+        run: |
+          $dll = (Resolve-Path deps\rnnoise.dll).Path
+          $pin = '2ed431c1e2924d7f8c0e2b785d8f3a55a84b9cdda649b0e7a82392636244ec1d'
+          Copy-Item -LiteralPath $dll -Destination work\rnnoise.dll
+          if ((Get-FileHash work\rnnoise.dll -Algorithm SHA256).Hash -ne $pin) { throw 'RNNoise reference DLL mismatch' }
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $compiler /nologo /optimize+ /platform:x64 /out:work\VoiceGolden.exe /reference:System.Web.Extensions.dll desktop\Engine.cs desktop\VoiceCleaner.cs tests\VoiceGolden.cs
+          if ($LASTEXITCODE) { throw 'Voice reference compiler failed' }
+          & .\work\VoiceGolden.exe work\voice-golden
+          if ($LASTEXITCODE) { throw 'Windows speech reference failed' }
+      - name: Compare Rust RNNoise against original speech on memory and disk
+        run: |
+          $env:WAVECUT_VOICE_DIR = (Resolve-Path work\voice-golden).Path
+          $build = cargo test --locked --offline --manifest-path native/rnnoise/Cargo.toml --test windows --no-run --message-format=json-render-diagnostics
+          if ($LASTEXITCODE) { throw 'Rust RNNoise build failed' }
+          $tests = @($build | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'windows' -and $_.executable })
+          if ($tests.Count -ne 1) { throw 'Expected one native test executable' }
+          $exe = $tests[0].executable
+          $pin = '2ed431c1e2924d7f8c0e2b785d8f3a55a84b9cdda649b0e7a82392636244ec1d'
+          $dest = Join-Path (Split-Path -Parent $exe) 'rnnoise.dll'
+          Copy-Item -LiteralPath deps\rnnoise.dll -Destination $dest
+          if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -ne $pin) { throw 'RNNoise test DLL mismatch' }
+          & $exe --nocapture | Tee-Object -Variable evidence
+          if ($LASTEXITCODE) { throw 'Voice comparison failed' }
+          if (@($evidence -match 'PASS voice .* max_abs_error=').Count -ne 24) { throw 'Expected 24 voice comparisons' }
+          if (@($evidence -match 'PASS voice quality').Count -ne 2) { throw 'Expected speech measurements on both stores' }
       # Fixtures remain on the ephemeral runner, no artifact upload or publication.

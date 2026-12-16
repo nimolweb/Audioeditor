@@ -6,6 +6,9 @@ mod dsp;
 pub use dsp::{BasicEffect,FadeCurve};
 #[path = "advanced.rs"]
 mod advanced;
+#[path = "voice.rs"]
+mod voice;
+pub use voice::{RnNoiseChannel, VOICE_FRAME};
 pub use advanced::{AdvancedEffect,EqBand};
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
