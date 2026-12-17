@@ -106,7 +106,8 @@
 .analysisChart b span,#mtSourceName{font-size:12px;letter-spacing:0;text-transform:none;font-weight:400;color:var(--dim)}
 #mtSourceName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mtListen{padding:5px 8px;font-size:13px;width:100%}
-.analysisChart canvas{display:block;width:100%;height:calc(100% - 21px);background:#020303;outline:1px solid var(--button-edge);border-radius:3px}
+.analysisChart{min-width:0;min-height:0}
+.analysisChart canvas{position:static;inset:auto;display:block;width:100%;height:calc(100% - 21px);background:#020303;outline:1px solid var(--button-edge);border-radius:3px}
 .analysisResize{position:absolute;inset:auto 0 -3px;height:10px;cursor:ns-resize;touch-action:none;z-index:7}
 .analysisResize:before{content:'';width:36px;height:3px;background:var(--button-edge);border-radius:3px;display:block;margin:3px auto}
 .analysisResize:hover:before,.analysisResize:focus-visible:before{background:var(--mint)}

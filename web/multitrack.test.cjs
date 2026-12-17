@@ -44,6 +44,21 @@ module.exports=async function verifyMix(page,engine){
   await page.waitForFunction(()=>document.querySelectorAll('.mtClip canvas[data-key]').length===3);
   await page.locator('#mtScroll').evaluate(e=>{e.scrollTop=0;});
   await page.waitForFunction(()=>$('#mtFreq').width>300 && $('#mtHeat').width>300);
+  const checkCharts=async()=>{
+    await page.waitForFunction(()=>{
+      const selector=$('#mtListen').getBoundingClientRect();
+      const f=$('#mtFreq').getBoundingClientRect(),s=$('#mtHeat').getBoundingClientRect();
+      const visible=(el,r)=>document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el;
+      return selector.right<=f.left && f.right<s.left && f.width>150 && s.width>150 &&
+        f.height>35 && s.height>35 && visible($('#mtListen'),selector) && visible($('#mtFreq'),f) && visible($('#mtHeat'),s);
+    });
+    await page.waitForFunction(()=>['#mtFreq','#mtHeat'].every(id=>{
+      const c=$(id),data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      for(let i=0;i<data.length;i+=4)if(data[i]>32||data[i+2]>32)return true;
+      return false;
+    }));
+  };
+  await checkCharts();
   await button('analysis').click();await page.locator('#mtAnalysis').waitFor({state:'hidden'});
   await button('analysis').click();
   await page.locator('#mtListen').selectOption('track');
@@ -126,7 +141,7 @@ module.exports=async function verifyMix(page,engine){
   await page.mouse.move(rect.x+80,rect.y+11,{steps:5});await page.mouse.up();
   await page.waitForFunction(w=>parseFloat(document.querySelectorAll('.mtClip')[1].style.left)>w,rect.width+5);
   await button('undo').click();await button('redo').click();
-  await button('theme').click();await button('theme').click();
+  await button('theme').click();await checkCharts();await button('theme').click();await checkCharts();
   await middle.locator('[data-m=fx]').click();
   await page.locator('#mtEffect').selectOption('reverse');await page.locator('#apply').click();
   await page.waitForFunction(()=>!busy&&!document.querySelector('#modal').open);

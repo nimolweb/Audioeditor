@@ -132,6 +132,8 @@
     Multi.enter();await Multi.action('from');await Multi.action('fold',0);
     check($$('.mtRow').length===2 && $('.mtRow').offsetHeight===68 && $$('.mtRow')[1].offsetHeight===176,'track height');
     check($('#mtFreq').clientWidth>0 && $('#mtHeat').clientHeight>0,'multitrack analysis');
+    check($('#mtListen').getBoundingClientRect().right<$('#mtFreq').getBoundingClientRect().left &&
+      $('#mtFreq').getBoundingClientRect().right<$('#mtHeat').getBoundingClientRect().left,'separate charts');
     $('.mtClip').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
     check($('.mtSelection') && !$('#mt [data-m=cut]').disabled,'select clip');
     await Multi.action('cut');
