@@ -561,7 +561,10 @@ window.Multi=(()=>{
     if(el.hidden||$('#modal').open||busy)return;
     e.stopImmediatePropagation();
     const k=e.key.toLowerCase(),r=e.target.closest('.mtResize'),c=e.target.closest('.mtClip');
-    if(e.target.closest('.analysisResize'))return;
+    const divider=e.target.closest('.analysisResize');
+    if(divider&&['arrowup','arrowdown'].includes(k)){
+      divider.onkeydown(e);return;
+    }
     if(r&&['arrowup','arrowdown'].includes(k)&&!recording){
       e.preventDefault();const i=+r.closest('.mtRow').dataset.row;
       setHeight(i,tracks[i].height+(k==='arrowup'?-12:12));rows.children[i].querySelector('.mtResize').focus();return;

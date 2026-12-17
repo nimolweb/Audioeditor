@@ -61,6 +61,14 @@ jobs:
       - name: Install isolated browser engines
         run: |
           npx playwright install --with-deps chromium firefox webkit
+      - name: Provide an audio output for browser playback
+        run: |
+          if ! command -v pulseaudio >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          fi
+          pulseaudio --start --exit-idle-time=-1
+          pactl list short sinks
       - name: Chromium Firefox and WebKit acceptance
         id: checks
         run: timeout 300 node browser.test.cjs chromium firefox webkit

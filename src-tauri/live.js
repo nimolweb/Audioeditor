@@ -28,7 +28,7 @@ window.LiveEffects=(()=>{
     playButton.closest('.buttons').before(controls);
     const bypass=controls.querySelector('#bypass'),status=controls.querySelector('#liveState'),clock=controls.querySelector('#liveTime');
     let enabled=false,dry=false,requested=0,completed=0,stream=null,frame=0,previous=0;
-    let pending=null,queued=null,lastArgs,closed=false,applying=false;
+    let pending=null,queued=null,lastArgs,closed=false,applying=false,opening=0;
     const pins=new Set();
     const api={retain(keep){for(const id of pins)keep.add(id);},stop};
     function show(){
@@ -134,7 +134,7 @@ window.LiveEffects=(()=>{
       })().finally(()=>{pending=null;if(enabled&&queued)pump();});
     }
     function update(force=false){
-      if(!enabled||closed||applying)return;
+      if(!enabled||closed||applying||!ctx||ctx.state!=='running')return;
       const args=[...modal.querySelectorAll('.arg')];
       if(args.some(e=>!e.value||!e.checkValidity()))return;
       const values=args.map(e=>+e.value);
@@ -146,7 +146,7 @@ window.LiveEffects=(()=>{
     }
     function stop(){
       const wasActive=enabled;
-      enabled=false;dry=false;requested++;queued=null;
+      enabled=false;dry=false;requested++;opening++;queued=null;
       if(active===api)active=null;
       cancelAnimationFrame(frame);discard(stream);stream=null;
       if(wasActive&&pending)native.postMessage({op:'cancel'});
@@ -161,10 +161,16 @@ window.LiveEffects=(()=>{
       if(busy||applying||closed)return;
       if([...modal.querySelectorAll('.arg')].some(x=>!x.reportValidity()))return;
       active?.stop();active=api;enabled=true;show();
+      const id=++opening;
+      status.textContent='Starting audio…';
+      const delay=setTimeout(()=>{
+        if(id===opening&&enabled)status.textContent='Check audio output or stop and retry';
+      },4000);
       try{
-        await initAudio();if(!enabled||closed)return;
+        await initAudio();if(id!==opening||!enabled||closed)return;
         animate();update(true);
-      }catch(e){fail(e);}
+      }catch(e){if(id===opening)fail(e);}
+      finally{clearTimeout(delay);}
     };
     bypass.onclick=()=>{dry=!dry;show();update(true);};
     const input=()=>queueMicrotask(()=>{if(!dry)update();});

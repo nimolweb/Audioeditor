@@ -11,7 +11,7 @@ module.exports=async function verifyMix(page,engine){
     const revision=()=>page.locator('.liveControls').evaluate(e=>+e.dataset.revision);
     const changed=async old=>{
       await page.waitForFunction(n=>$('.liveControls').dataset.playing==='true' && +$('.liveControls').dataset.revision>n && $('#liveTime').textContent,old)
-        .catch(async e=>{console.error(engine,'loop',await page.locator('#modal').innerText());throw e;});
+        .catch(async e=>{console.error(engine,'loop',await page.evaluate(()=>[ctx?.state,ctx?.currentTime,$('#liveState')?.textContent,$('#dialogError')?.textContent]));throw e;});
     };
     await page.locator('#preview').click();await changed(0);
     let n=await revision();
