@@ -50,7 +50,10 @@ module.exports=async function verifyMix(page,engine){
   const divider=page.locator('.analysisResize');
   await divider.press('ArrowDown');assert.equal(await divider.getAttribute('aria-valuenow'),'138');
   await divider.press('ArrowUp');
-  const grip=lanes.first().locator('.mtResize'),box=await grip.boundingBox();
+  // Wait for the layout observer to replace rows after a panel resize.
+  const box=await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const {x,y}=document.querySelector('.mtResize').getBoundingClientRect();resolve({x,y});
+  }))));
   await page.mouse.move(box.x+85,box.y+4);
   await page.mouse.down();await page.mouse.move(box.x+85,box.y-44,{steps:5});await page.mouse.up();
   // WebKit can dispatch the final pointerup after the mouse promise resolves.
@@ -105,7 +108,14 @@ module.exports=async function verifyMix(page,engine){
   await select();await first.locator('[data-m=fx]').click();
   await page.locator('#mtEffect').selectOption('reverb');await live(true);
   assert.equal(await cells.count(),5);
-  assert.deepEqual(await intact(),other);await button('undo').click();
+  // Reverb appends a tail. Fit changes the pixel scale of every track.
+  // Convert the untouched track's width back to seconds before checking it.
+  const [left,width]=await intact();
+  assert.equal(left,other[0]);
+  const span=await page.locator('#mtDur').evaluate(e=>parseFloat(e.textContent.split(':')[1]));
+  assert.ok(span>2 && Math.abs(parseFloat(width)*span/parseFloat(other[1])-2)<.002);
+  await button('undo').click();
+  assert.deepEqual(await intact(),other);
   await page.locator('#mtListen').selectOption('mix');
   console.log('PASS',engine,'frequency, spectrogram, source, resize, pointer times, waveform range, handle, cut, paste, undo and double click');
   let rect=await cells.first().boundingBox();
