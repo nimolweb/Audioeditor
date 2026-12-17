@@ -3,10 +3,53 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 module.exports=async function verifyMix(page,engine){
   const button=id=>page.locator('#mt [data-m="'+id+'"]').first();
   const lanes=page.locator('.mtRow'),cells=page.locator('.mtClip');
+  const waitClosed=()=>page.waitForFunction(()=>!busy&&!$('#modal').open&&!LiveEffects.active);
+  const drag=async(x,y,X,Y)=>{
+    await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(X,Y,{steps:7});await page.mouse.up();
+  };
+  const live=async(multi)=>{
+    const revision=()=>page.locator('.liveControls').evaluate(e=>+e.dataset.revision);
+    const changed=async old=>{
+      await page.waitForFunction(n=>$('.liveControls').dataset.playing==='true' && +$('.liveControls').dataset.revision>n && $('#liveTime').textContent,old)
+        .catch(async e=>{console.error(engine,'loop',await page.locator('#modal').innerText());throw e;});
+    };
+    await page.locator('#preview').click();await changed(0);
+    let n=await revision();
+    await page.locator('#modal .param input[type=range]').last().evaluate(el=>{
+      for(const value of [13,29,37]){
+        el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+    });
+    await changed(n);
+    assert.equal(await page.locator('#modal .arg').last().inputValue(),'37');
+    if(!multi&&engine==='chromium')await page.screenshot({path:'live.png'});
+    for(const state of ['true','false']){
+      n=await revision();await page.locator('#bypass').click();await changed(n);
+      assert.equal(await page.locator('#bypass').getAttribute('aria-pressed'),state);
+    }
+    await page.locator(multi?'#apply':'#modal .buttons [data-close]').click();
+    await waitClosed();
+    console.log('PASS',engine,multi?'multitrack selection':'single track','loop, slider input, bypass and',multi?'apply':'cancel');
+  };
+  await page.setViewportSize({width:1280,height:900});
+  const wave=await page.locator('#wave').boundingBox();
+  await page.mouse.move(wave.x+wave.width*.45,wave.y+wave.height*.6);
+  await page.locator('#pointerTime').waitFor();
+  const before=await page.evaluate(async()=>{start=12000;end=84000;refresh();const i=pointer;await act('fx-reverb');return i;});
+  await live(false);
+  assert.equal(await page.evaluate(()=>pointer),before);
   await page.locator('#mtSwitch').click();
   assert.equal(await lanes.count(),1);
   await button('from').click();await button('from').click();assert.equal(await lanes.count(),3);
   await page.waitForFunction(()=>document.querySelectorAll('.mtClip canvas[data-key]').length===3);
+  await page.locator('#mtScroll').evaluate(e=>{e.scrollTop=0;});
+  await page.waitForFunction(()=>$('#mtFreq').width>300 && $('#mtHeat').width>300);
+  await button('analysis').click();await page.locator('#mtAnalysis').waitFor({state:'hidden'});
+  await button('analysis').click();
+  await page.locator('#mtListen').selectOption('track');
+  const divider=page.locator('.analysisResize');
+  await divider.press('ArrowDown');assert.equal(await divider.getAttribute('aria-valuenow'),'138');
+  await divider.press('ArrowUp');
   const grip=lanes.first().locator('.mtResize'),box=await grip.boundingBox();
   await page.mouse.move(box.x+85,box.y+4);
   await page.mouse.down();await page.mouse.move(box.x+85,box.y-44,{steps:5});await page.mouse.up();
@@ -23,6 +66,48 @@ module.exports=async function verifyMix(page,engine){
   await middle.locator('[data-m=solo]').click();
   await middle.locator('input[data-field=pan]').press('ArrowRight');
   await lanes.nth(2).locator('[data-m=mute]').click();
+  const first=lanes.first(),region=page.locator('.mtSelection');
+  const intact=()=>lanes.nth(1).locator('.mtClip').evaluate(el=>[el.style.left,el.style.width]);
+  const other=await intact();
+  const select=async()=>{
+    const r=await cells.first().boundingBox();
+    await drag(r.x+.18*r.width,r.y+55,r.x+.62*r.width,r.y+55);
+    await region.waitFor();assert.match(await page.locator('#mtTip').innerText(),/Start .*End .*Length/);
+    assert.deepEqual(await intact(),other);
+    return r;
+  };
+  const box1=await select();
+  const edge=await region.locator('[data-edge=b]').boundingBox();
+  await drag(edge.x+5,edge.y+43,edge.x+68,edge.y+43);
+  await page.waitForFunction(w=>$('.mtSelection').offsetWidth>w,box1.width*.47);
+  assert.equal(await cells.count(),3);
+  assert.equal(await cells.first().evaluate(e=>e.style.left),'0px');
+  await page.mouse.move(box1.x+box1.width*.4,box1.y+70);
+  await page.locator('#pointerTime').waitFor();
+  assert.match(await page.locator('#pointerTime').innerText(),/00:00\.\d{3}.*–/);
+  if(engine==='chromium')await page.screenshot({path:'range.png'});
+  await page.keyboard.press('Control+x');
+  await page.waitForFunction(()=>$$('.mtClip').length===4);
+  assert.deepEqual(await intact(),other);
+  await button('paste').click();await page.waitForFunction(()=>$$('.mtClip').length===5);
+  await button('undo').click();await button('undo').click();
+  assert.equal(await cells.count(),3);
+  await page.mouse.dblclick(box1.x+box1.width*.4,box1.y+60);
+  await page.waitForFunction(w=>$('.mtSelection')?.offsetWidth>=w-2,box1.width);
+  await button('home').click();
+  if(engine==='chromium'){
+    for(const op of ['delete','trim','silence']){
+      await select();await button(op).click();
+      await page.waitForFunction(n=>!busy&&$$('.mtClip').length===n,op==='silence'?5:op==='trim'?3:4);
+      assert.deepEqual(await intact(),other);await button('undo').click();
+    }
+  }
+  await select();await first.locator('[data-m=fx]').click();
+  await page.locator('#mtEffect').selectOption('reverb');await live(true);
+  assert.equal(await cells.count(),5);
+  assert.deepEqual(await intact(),other);await button('undo').click();
+  await page.locator('#mtListen').selectOption('mix');
+  console.log('PASS',engine,'frequency, spectrogram, source, resize, pointer times, waveform range, handle, cut, paste, undo and double click');
   let rect=await cells.first().boundingBox();
   await page.mouse.click(rect.x+rect.width/2,rect.y+30);await button('split').click();
   assert.equal(await cells.count(),4);
@@ -37,7 +122,7 @@ module.exports=async function verifyMix(page,engine){
   await page.waitForFunction(()=>!busy&&!document.querySelector('#modal').open);
   await page.waitForFunction(()=>document.querySelectorAll('.mtClip canvas[data-key]').length>=3);
   if(engine==='chromium'){
-    await page.setViewportSize({width:1240,height:720});
+    await page.setViewportSize({width:1240,height:860});
     await page.waitForFunction(()=>document.querySelectorAll('.mtClip canvas[data-key]').length===4);
     await page.screenshot({path:'multitrack.png'});
     await button('play').click();

@@ -62,11 +62,12 @@ const WaveMix=(()=>{
     return [level*Math.min(1,1-track.pan/100),level*Math.min(1,1+track.pan/100)];
   }
   // Playback and file export use exactly the same block mixer. Keep silence in gaps.
-  async function render(tracks,left,right,read,slice,abort=()=>false){
+  async function render(tracks,left,right,read,slice,abort=()=>false,tap=null){
     ok(number(left,0,MAX)&&number(right,left+1,Math.min(MAX,left+48000*3)));
     const pcm=new Float32Array((right-left)*2),solo=tracks.some(t=>t.solo);
     for(const t of tracks){
-      const [l,r]=gains(t,solo);if(!l&&!r)continue;
+      const [l,r]=gains(t,solo),monitor=tap?.track===t?tap.samples:null;
+      if(!l&&!r&&!monitor)continue;
       for(const c of t.clips){
         const a=Math.max(left,c.at),b=Math.min(right,c.at+sizeOf(c.parts));
         if(a>=b)continue;
@@ -74,6 +75,7 @@ const WaveMix=(()=>{
         const samples=await read(slice(c.parts,a-c.at,b-c.at));
         ok(samples.length===(b-a)*2,'Audio read was incomplete.');
         for(let i=0,k=(a-left)*2;i<samples.length;i+=2,k+=2){
+          if(monitor){monitor[k]+=samples[i];monitor[k+1]+=samples[i+1];}
           pcm[k]+=samples[i]*l;pcm[k+1]+=samples[i+1]*r;
         }
       }

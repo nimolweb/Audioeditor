@@ -3,21 +3,22 @@ from pathlib import Path
 import shutil
 
 def stage(site):
-    for name in ("mix.js","multitrack.js","multitrack.css"):
+    for name in ("regions.js","live.js","inspect.js","mix.js","multitrack.js","multitrack.css"):
         shutil.copyfile(Path(__file__).with_name(name),site/name)
     def hook(name,a,b):
         p=site/name
         text=p.read_text(encoding="utf8")
         if text.count(a)!=1: raise ValueError("Review multitrack hook "+a)
         p.write_text(text.replace(a,b),encoding="utf8")
-    hook("index.html",'</head>', '<link rel="stylesheet" href="multitrack.css">\n<script src="mix.js" defer></script>\n<script src="multitrack.js" defer></script>\n</head>')
+    hook("index.html",'</head>', '<link rel="stylesheet" href="multitrack.css">\n<script src="mix.js" defer></script>\n<script src="regions.js" defer></script>\n<script src="live.js" defer></script>\n<script src="inspect.js" defer></script>\n<script src="multitrack.js" defer></script>\n</head>')
     hook("index.html",'<button id="panelToggle"', '<button id="mtSwitch" title="Open the multitrack editor">Multitrack</button>\n  <button id="panelToggle"')
     hook("platform.js","pcm peaks recStart", "openTracks dropTracks pcm peaks recStart")
-    hook("editor.js","if(preview)keep.add(preview.id);","if(preview)keep.add(preview.id);\n  window.Multi?.retain(keep);")
+    hook("editor.js","if(preview)keep.add(preview.id);","if(preview)keep.add(preview.id);\n  window.Multi?.retain(keep);window.LiveEffects?.retain(keep);")
     hook("editor.js","data:saved===timeline[pointer]?", "data:!window.Multi?.dirty&&saved===timeline[pointer]?")
     hook("editor.js","function load(doc){","function load(doc){\n  if(window.Multi?.isProject(doc))return Multi.openProject(doc);")
     hook("editor.js","if(mode==='open'||!lengthFrames)load(doc);","if(window.Multi?.isProject(doc)||mode==='open'||!lengthFrames)await load(doc);")
     hook("editor.js","  if(!docName)docName='Recording.wav';","  if(window.Multi?.active)return Multi.addRecording(clip);\n  if(!docName)docName='Recording.wav';")
+    hook("ui.js","if($('#preview'))$('#preview').innerHTML=", "if($('#preview')&&!window.LiveEffects?.active)$('#preview').innerHTML=")
     hook("ui.js","File:[['new'", "File:[['multitrack','Multitrack editor'],['new'")
     hook("ui.js","function allowed(a){","function allowed(a){\n  if(a==='multitrack')return !recording;")
     hook("ui.js","case 'export':stop(false);", "case 'multitrack':return Multi.enter();\n    case 'export':stop(false);")
@@ -27,3 +28,36 @@ def stage(site):
       else dispatch('drop',e.dataTransfer.files[0]);
     }""")
     hook("ui.js","if(a==='cancel'){native.", "if(a==='cancel'){window.Multi?.cancel();native.")
+
+    # Pass explicit destinations so the FFT palette and scales match in both views.
+    hook("wave.js","function drawSpectrogram(pcm){\n  const [g,w,h]=canvas($('#spectrumPlot'));",
+        "function drawSpectrogram(pcm,plot=$('#spectrumPlot')){\n  const [g,w,h]=canvas(plot);")
+    hook("wave.js","function classicCharts(freq,live){\n  const [g,w,h]=canvas($('#frequencyPlot'));",
+        "function classicCharts(freq,live,plot=$('#frequencyPlot'),heat=$('#spectrumPlot')){\n  const [g,w,h]=canvas(plot);")
+    hook("wave.js","if(!freq){canvas($('#spectrumPlot'));return;}","if(!freq){canvas(heat);return;}")
+    hook("wave.js","const el=$('#spectrumPlot');","const el=heat;")
+    hook("effects.js","Preview plays up to 10 seconds.","The selection loops until you stop preview.")
+    hook("effects.js","  modal.oninput=e=>{\n    stop(false);","  modal.oninput=e=>{")
+    # Keep the original dialog fields, shortcut effects and clipboard handling.
+    p=site/"effects.js"
+    text=p.read_text(encoding="utf8")
+    a=text.index('  modal.onclose=()=>{if(running?.preview)')
+    b=text.index('\n}\nfunction metadata()',a)
+    text=text[:a]+"""  const input=segment(parts,a,b);
+  const effect=args=>rpc('effect',{effect:key,args,parts:input,mix});
+  async function commitEffect(args){
+    const clip=await work('Applying effect…',()=>effect(args));
+    if(!clip)return;
+    modal.close();
+    if(!docName)docName='Untitled.wav';
+    replace(name,a,b,[clip],selected()||key==='silence'||key==='mix');
+  }
+  if(canPreview){
+    LiveEffects.attach(modal,LiveEffects.single(input),async(args,reserve)=>{
+      const result=reserve(await effect(args));return LiveEffects.single([result]);
+    },commitEffect);
+  }else $('#apply').onclick=()=>{
+    if(!busy&&!$$('.arg').some(x=>!x.value||!x.reportValidity()))commitEffect($$('.arg').map(e=>+e.value)).catch(showError);
+  };"""+text[b:]
+    p.write_text(text,encoding="utf8")
+

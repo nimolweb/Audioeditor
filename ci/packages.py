@@ -24,7 +24,7 @@ ARCH = "x64" if WIN else platform.machine()
 EXE = "Wavecut.exe" if WIN else "Wavecut"
 VER = "1.3.0"
 LABEL = "Wavecut Preview"
-NAME = "Wavecut-1.3.0-preview3"
+NAME = "Wavecut-1.3.0-preview4"
 run = lambda *args, **kw: subprocess.run(args, check=True, **kw)
 
 
@@ -162,7 +162,7 @@ def macos(tmp):
     shutil.copy2(APP/"target/release/wavecut-desktop",binary)
     config=plistlib.loads((APP/"Info.plist").read_bytes())
     config.update(CFBundleName=LABEL,CFBundleDisplayName=LABEL,CFBundleExecutable=EXE,CFBundlePackageType="APPL",
-                  CFBundleIdentifier="com.nimolweb.wavecut.dev",CFBundleShortVersionString=VER,CFBundleVersion="130.3",
+                  CFBundleIdentifier="com.nimolweb.wavecut.dev",CFBundleShortVersionString=VER,CFBundleVersion="130.4",
                   CFBundleIconFile="Wavecut.icns",LSMinimumSystemVersion="15.0",NSHighResolutionCapable=True)
     (contents/"Info.plist").write_bytes(plistlib.dumps(config))
     icons=tmp/"Wavecut.iconset"

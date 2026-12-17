@@ -131,6 +131,13 @@
     const beforeMix=lengthFrames;
     Multi.enter();await Multi.action('from');await Multi.action('fold',0);
     check($$('.mtRow').length===2 && $('.mtRow').offsetHeight===68 && $$('.mtRow')[1].offsetHeight===176,'track height');
+    check($('#mtFreq').clientWidth>0 && $('#mtHeat').clientHeight>0,'multitrack analysis');
+    $('.mtClip').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+    check($('.mtSelection') && !$('#mt [data-m=cut]').disabled,'select clip');
+    await Multi.action('cut');
+    check($$('.mtClip').length===1 && $$('.mtRow')[1].querySelector('.mtClip'),'isolated cut');
+    await Multi.action('undo');
+    check($$('.mtClip').length===2,'restore cut');
     await Multi.action('solo',1);await Multi.action('mute',0);
     check($('.mtRow [data-m=mute]').getAttribute('aria-pressed')==='true','mixer');
     await Multi.action('undo');await Multi.action('redo');Multi.leave();

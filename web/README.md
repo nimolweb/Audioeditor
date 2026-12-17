@@ -8,13 +8,17 @@ Each edit or decoded file can use 96 MiB of stereo PCM at 48 kHz, approximately 
 
 For a development checkout use Rust with the wasm32-unknown-unknown target, Emscripten, Git, Node and Python 3. From web run npm ci --ignore-scripts, python3 deps.py, cargo build --locked --release --target wasm32-unknown-unknown, node verify.cjs and python3 build.py. The pinned package graph is included in DEPENDENCIES.json. This private preview has not been cleared for redistribution.
 
-## Multitrack editing in Preview 3
+## Multitrack editing in Preview 4
 
-Choose Multitrack in the header. An open single-track edit becomes the first track when you enter for the first time. Add audio can select several local files at once. Drag clips horizontally to position them or vertically to move them between tracks. Click inside a clip and press S to split it. Use the bottom edge of a track to adjust its height, or focus that edge and use the arrow keys. Double-click the edge to restore the default height.
+Choose Multitrack in the header. An open single-track edit becomes the first track when you enter for the first time. Add audio can select several local files at once. Drag clip titles horizontally to position them or vertically to move them between tracks. Click inside a clip and press S to split it. Use the bottom edge of a track to adjust its height, or focus that edge and use the arrow keys. Double-click the edge to restore the default height.
 
-Save project downloads a .wavecut file with all placed audio, names, clip offsets, track heights, pan, volume, solo and mute flags. Use Add audio to reopen a project on its own. Check the downloaded file before closing. Single-track browser storage is separate. Previous Wavecut versions lack the multitrack layout and may show the saved audio end to end. Reopen multitrack projects in Preview 3.
+Save project downloads a .wavecut file with all placed audio, names, clip offsets, track heights, pan, volume, solo and mute flags. Use Add audio to reopen a project on its own. Check the downloaded file before closing. Single-track browser storage is separate. Versions before Preview 3 lack the multitrack layout and may show the saved audio end to end. Reopen multitrack projects in Preview 4.
 
 Export mix writes one stereo file from the audible tracks. If the peak display shows clipping, lower track volumes before exporting. Track effects apply to the clips individually and can be undone until you close the project. Only the current edit goes into a saved project. In the browser, the combined project audio must fit within 96 MiB to save, and the mix including silent gaps must fit within 96 MiB to export. Use the desktop version for longer projects.
+
+Drag over a waveform to select time on that track. Adjust either edge, double-click to select a clip or press Escape to clear the range. Cut and Delete close the gap on the selected track. Silence keeps timing intact. Trim keeps only the range and moves it to the beginning. Hover to see the pointer time, range and duration. Choose Full mix or Selected track above the timeline. Selected track reads the signal before mute, pan and volume. Drag the line below the charts to resize them. Use the waveform icon beside Silence to hide or restore the charts.
+
+In either editor, open an effect, press Preview and adjust its settings while it loops. Bypass compares the original. Apply renders the latest settings. Cancel leaves the audio untouched. Multitrack preview isolates the chosen track and processes each intersecting clip independently. Large selections and heavy effects take longer to update and need extra working memory. For long files, preview a short selection first.
 
 ## Device check
 

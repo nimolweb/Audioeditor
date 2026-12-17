@@ -71,7 +71,7 @@ write("sw.js","const ASSETS="+json.dumps(assets)+",REVISION='"+ident+"';\n"+work
 print("PASS staged offline assets",len(assets),ident)
 out=root/"packages"
 out.mkdir(exist_ok=True)
-with ZipFile(out/"Wavecut-1.3.0-preview3-Web.zip","w",ZIP_DEFLATED,compresslevel=7) as z:
+with ZipFile(out/"Wavecut-1.3.0-preview4-Web.zip","w",ZIP_DEFLATED,compresslevel=7) as z:
     for file in site.iterdir():z.write(file,"Wavecut-Web/"+file.name)
     z.write(root/"README.md","README.md")
     z.write(root/"serve.py","serve.py")
