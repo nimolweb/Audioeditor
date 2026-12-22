@@ -1,1 +1,72 @@
-
+name: Wavecut Pages verification
+on:
+  push:
+    branches: [main]
+    paths: ['*.html', '*.js', '*.css', '*.wasm', '*.bin', '*.flac', '*.svg', '*.txt', 'DEPENDENCIES.json', '.github/workflows/main.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'nimolweb/Audioeditor' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Get the Preview 4 browser tests and reference data
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ce259822c25811e6f00562b1a56bdca0647592f3
+          path: reference
+          persist-credentials: false
+      - name: Serve the checked-in application at its project path
+        run: |
+          mkdir -p reference/web/site reference/src-tauri/frontend
+          git archive HEAD -- '*.html' '*.js' '*.css' '*.wasm' '*.bin' '*.flac' '*.svg' '*.txt' '*.json' | tar -xf - -C reference/web/site
+          cp effects.js reference/src-tauri/frontend/
+          (cd reference/src-tauri && node tests/cases.cjs)
+          cd reference/web
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('browser.test.cjs')
+          s = p.read_text()
+          s = s.replace("const name=req.url==='/'?'index.html':req.url.slice(1);",
+            "if(!req.url.startsWith('/Audioeditor/'))return res.writeHead(404).end();\n  const name=req.url.slice('/Audioeditor/'.length)||'index.html';")
+          s = s.replace("+port+'/');", "+port+'/Audioeditor/');")
+          assert s.count('/Audioeditor/') == 3
+          p.write_text(s)
+          PY
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Test the audio engine, both editors, recording and offline reload
+        working-directory: reference/web
+        run: timeout 180 node browser.test.cjs chromium
+      - name: Verify deployed files against this commit
+        if: always() && !cancelled()
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures, json, os, pathlib, time, urllib.request
+          site = 'https://nimolweb.github.io/Audioeditor/'
+          rev = os.environ['GITHUB_SHA']
+          paths = json.loads(pathlib.Path('sw.js').read_text().split('ASSETS=')[1].split(',REVISION')[0])
+          def check(name):
+              path = '' if name == 'index.html' else name
+              with urllib.request.urlopen(site + path + '?v=' + rev, timeout=30) as r:
+                  if r.read() != pathlib.Path(name).read_bytes():
+                      raise ValueError('Published content differs for ' + name)
+                  if name.endswith('.wasm') and r.info().get_content_type() != 'application/wasm':
+                      raise ValueError('Unexpected WebAssembly type')
+          for i in range(12):
+              try:
+                  check('sw.js')
+                  with concurrent.futures.ThreadPoolExecutor(5) as pool:
+                      list(pool.map(check, paths))
+                  print('PASS', site, len(paths) + 1, 'published files match', rev)
+                  break
+              except Exception as e:
+                  if i == 11: raise
+                  print('Waiting for the Pages deployment', e, flush=True)
+                  time.sleep(12)
+          PY
