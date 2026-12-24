@@ -17,7 +17,7 @@ def edit(s,pairs):
 
 for name in ("icons.js","platform.js","wave.js","recorder.js","style.css","classic.css","logo.svg","logo-blue.svg","Practice.flac"):
     shutil.copy2(app/name,site)
-for name in ("browser.js","worker.js"):
+for name in ("browser.js","worker.js","long.js"):
     shutil.copy2(root/name,site)
 for f in (root/"vendor").iterdir():
     if f.suffix in (".wasm",".js",".txt"):shutil.copy2(f,site)
@@ -28,7 +28,7 @@ for name in ("GPL-3.0.txt","Lucide.txt","RNNoise.txt"):
     shutil.copy2(root.parent/"licenses"/name,site)
 write("index.html",edit(read("index.html"),[
     ("default-src 'self';","default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';"),
-    ('<script src="editor.js"', '<script src="browser.js" defer></script>\n<script src="editor.js"'),
+    ('<script src="editor.js"', '<script src="long.js" defer></script>\n<script src="browser.js" defer></script>\n<script src="editor.js"'),
     ('<script src="updates.js" defer></script>',''),
     ('<title>Wavecut</title>', '<title>Wavecut Web</title><link rel="icon" href="logo.svg">')]))
 shared=read("editor.js").split("async function startRecording(){")[0]
@@ -50,7 +50,7 @@ write("ui.js",edit(read("ui.js"),[
     ("['url','classic','modern','updates']","['classic','modern','localOpen','localDelete']"),
     ("function allowed(a){","function allowed(a){\n  if(a==='url'||a==='updates')return false;"),
     ("case 'updates':return checkForUpdates();","case 'localSave':case 'localOpen':case 'localDelete':return WavecutWeb.local(a);"),
-    ("A local audio editor for Windows.","Browser preview. Local processing only. Each edit can use up to 96 MiB of PCM (4 min 22 s). Shared history uses up to 192 MiB."),
+    ("A local audio editor for Windows.","Local processing only. Two hours requires about 2.8 GB of temporary storage per stereo track. Apply effects to selections of up to 4 min 22 s."),
     ("FFmpeg 7.1, WebView2 and Lucide icons. See the included licenses folder.","FFmpeg WebAssembly, Rubber Band and Lucide icons. Downloads are saved by your browser. Clear site data to remove local copies."),
     ('<button class="outline" id="aboutUpdates">Check for Updates</button>', '<button data-close>Close</button>'),
     ("$('#aboutUpdates').onclick=()=>{d.close();dispatch('updates');};",""),

@@ -77,9 +77,15 @@ jobs:
         run: |
           npx playwright install msedge
           timeout 150 node browser.test.cjs msedge
+      - name: Verify long recording, preview, download and reopen
+        run: |
+          python3 -m http.server 8754 --bind 127.0.0.1 --directory site > "$RUNNER_TEMP/long-web.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          timeout 1000 node long.test.cjs
       - name: Seal tested private preview
         run: |
-          python3 -m zipfile -c packages/Wavecut-Preview6-Screens.zip multitrack.png range.png live.png recording.png recording-mix.png
+          python3 -m zipfile -c packages/Wavecut-Preview6-Screens.zip export.png multitrack.png range.png live.png recording.png recording-mix.png
           node ../ci/seal.cjs packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
