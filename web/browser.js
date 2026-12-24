@@ -1,7 +1,8 @@
 'use strict';
 const WavecutWeb=(()=>{
   const clips=new Map(), MiB=1024**2, max=96*MiB, quota=192*MiB;
-  let id=0, used=0, active, take=null, dirty=false;
+  let id=0, used=0, active, take=null, dirty=false, generation=0;
+  function current(ticket){require(ticket===generation,'Cancelled');}
   function require(ok,message){if(!ok)throw Error(message);}
   function limit(n){require(Number.isSafeInteger(n)&&n>=0&&n<=max,'Process effects in selections of up to 4 min 22 s. Long recordings and uploads require local browser storage.');}
   function register(bytes){
@@ -37,14 +38,14 @@ const WavecutWeb=(()=>{
     require(data.length===length*2,'Incomplete audio read. Check that the file is still available.');
     return data;
   }
-  async function join(parts){
+  async function join(parts,ticket=generation){
     const source=chunks(parts),frames=size(parts);limit(frames*8);
     const out=new Float32Array(frames*2);
     let pos=0;
     for(const {a,start,length} of source){
-      out.set(await read(a,start,length),pos);pos+=2*length;
+      current(ticket);out.set(await read(a,start,length),pos);pos+=2*length;
     }
-    return new Uint8Array(out.buffer);
+    current(ticket);return new Uint8Array(out.buffer);
   }
   async function peaks(parts,width){
     require(Number.isInteger(width)&&width>0&&width<=10000,'Invalid waveform width.');
@@ -75,16 +76,18 @@ const WavecutWeb=(()=>{
     try{return await LongAudio.inspect(blob,()=>cancelled,r=>report(r,'Reading waveform'));}
     finally{active=null;}
   }
-  async function diskRender(message,blob){
+  async function diskRender(message,blob,ticket=generation){
     const {handle,dispose}=await LongAudio.temp();
     try{
+      current(ticket);
       const {meta,length}=await render({...message,sink:handle},blob);
       const file=await handle.getFile();
+      current(ticket);
       require(file.size===length,'Incomplete local file. Check available storage.');
       return {blob:file,meta,dispose};
     }catch(e){await dispose();throw e;}
   }
-  async function exportAudio(m){
+  async function exportAudio(m,ticket=generation){
     const opts={...m,parts:undefined},frames=size(m.parts);
     if(m.preview)require(frames<=480000,'Preview up to 10 seconds.');
     if(frames*8>LongAudio.threshold&&navigator.storage?.getDirectory&&navigator.locks){
@@ -93,7 +96,8 @@ const WavecutWeb=(()=>{
       setTimeout(result.dispose,30*60*1000);
       return download(m,result.blob);
     }
-    const {bytes}=await render(opts,await join(m.parts));
+    const input=await join(m.parts);current(ticket);
+    const {bytes}=await render(opts,input);
     if(m.preview)return register((await render({op:'decode'},bytes)).bytes);
     if(m.maxBytes)require(bytes.length<=m.maxBytes,'Export exceeds the target size.');
     return download(m,bytes);
@@ -126,18 +130,18 @@ const WavecutWeb=(()=>{
       el.click();
     });
   }
-  async function open(file){
+  async function open(file,ticket=generation){
     if(!file)return null;
     const session=/\.wavecut$/i.test(file.name);
     require(file.size>0&&file.size<=LongAudio.limit+1048584,'File is empty or larger than the storage limit.');
     const canStream=navigator.storage?.getDirectory&&navigator.locks;
     if(session&&file.size>LongAudio.threshold){
-      const {blob,meta}=await LongAudio.unpack(file);
+      const {blob,meta}=await LongAudio.unpack(file);current(ticket);
       return {...meta,part:attach({blob,peaks:await index(blob)}),name:file.name};
     }
     if(!session&&file.size>1024*1024&&canStream)return openLong(file);
     require(file.size<=max+1048584,'Long files require a browser with local storage enabled.');
-    const raw=new Uint8Array(await file.arrayBuffer());
+    const raw=new Uint8Array(await file.arrayBuffer());current(ticket);
     try{
       const {bytes,meta}=await render({op:'decode',session},raw);
       return {part:register(bytes),name:file.name,tags:meta?.tags||{},positions:meta?.positions};
@@ -220,8 +224,9 @@ const WavecutWeb=(()=>{
       case 'pcm':return new Float32Array((await join(m.parts)).buffer);
       case 'peaks':return peaks(m.parts,m.width);
       case 'effect':{
-        const mix=m.mix||[];
-        const result=await render({op:'effect',effect:m.effect,args:m.args,split:size(m.parts)*8},await join([...m.parts,...mix]));
+        const ticket=generation,mix=m.mix||[];
+        const audio=await join([...m.parts,...mix]);current(ticket);
+        const result=await render({op:'effect',effect:m.effect,args:m.args,split:size(m.parts)*8},audio);
         return register(result.bytes);
       }
       case 'save':return download(m,(await pack(m)).bytes);
@@ -238,7 +243,7 @@ const WavecutWeb=(()=>{
         const result=await take.finish();take=null;
         return result.blob?attach(result):register(result.bytes);
       }
-      case 'cancel':active?.();return;
+      case 'cancel':generation++;active?.();return;
       default:throw Error('Unavailable in this browser build.');
     }
   }
