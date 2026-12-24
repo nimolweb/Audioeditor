@@ -15,10 +15,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Get the Preview 4 browser tests and reference data
+      - name: Get the Preview 5 browser tests and reference data
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: ce259822c25811e6f00562b1a56bdca0647592f3
+          ref: ff080457f23136f9c27c54bf4138c1d1d091713f
           path: reference
           persist-credentials: false
       - name: Serve the checked-in application at its project path
@@ -70,3 +70,45 @@ jobs:
                   print('Waiting for the Pages deployment', e, flush=True)
                   time.sleep(12)
           PY
+      - name: Exercise the live recording display with a simulated microphone
+        working-directory: reference/web
+        run: |
+          timeout 115 node <<'JS'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+            try{
+              const page=await browser.newPage({viewport:{width:1350,height:810}});
+              const errors=[];
+              page.on('pageerror',e=>errors.push(e.message));
+              await page.goto('https://nimolweb.github.io/Audioeditor/');
+              await page.locator('#transport [data-act=record]').click();
+              await page.waitForFunction(()=>recording?.frames>48000&&$('#takePlot')?.width>600);
+              const read=()=>page.evaluate(()=>{
+                const c=$('#takePlot'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+                let x=0,ink=0;
+                for(let i=0;i<d.length;i+=4){
+                  if(d[i]>225&&d[i+1]<140)x=Math.max(x,(i/4)%c.width);
+                  if(d[i]<175&&d[i+1]>145&&d[i+2]>200)ink++;
+                }
+                return {ratio:x/c.width,ink,frames:recording.frames};
+              });
+              const start=await read();
+              await page.setViewportSize({width:1100,height:750});
+              await page.waitForFunction(()=>recording?.frames>31*48000,null,{timeout:52000});
+              const later=await read();
+              assert.ok(start.ratio>0 && later.ratio>0.88 && later.ratio<0.93 && later.ink>start.ink);
+              console.log('PASS public live waveform, resize, 30-second scrolling window',start,later);
+              await page.locator('#recbar [data-act=finish]').click();
+              await page.waitForFunction(()=>!busy&&!recording&&lengthFrames>31*48000&&!$('#takePlot'));
+              await page.locator('#mtSwitch').click();
+              await page.locator('#mt .mtBar [data-m=record]').click();
+              await page.waitForFunction(()=>recording?.frames>48000&&$('.mtTake canvas')?.width>100);
+              await page.locator('.mtTake [data-m=stop]').click();
+              await page.waitForFunction(()=>!recording&&!busy&&!$('.mtTake')&&$$('#mtRows .mtClip').length===2);
+              assert.deepEqual(errors,[]);
+              console.log('PASS public multitrack recording and stop');
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS

@@ -1,6 +1,6 @@
 class Capture extends AudioWorkletProcessor {
   constructor(){
-    super();this.count=0;this.buffer=new Float32Array(16384);this.done=false;
+    super();this.count=0;this.buffer=new Float32Array(4096);this.done=false;
     this.port.onmessage=()=>{this.done=true;this.send();this.port.postMessage(null);};
   }
   send(){

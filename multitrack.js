@@ -221,9 +221,46 @@ window.Multi=(()=>{
     const x=pos/RATE*pps;
     if(x<sc.scrollLeft||x>sc.scrollLeft+sc.clientWidth-rule.offsetLeft-10)sc.scrollLeft=Math.max(0,x-50);
   }
+  let take=null;
+  function takeView(){
+    const at=pos,scroll=[sc.scrollLeft,sc.scrollTop];
+    const row=document.createElement('div');
+    row.className='mtRow mtTake';
+    row.innerHTML='<div class="mtStrip"><div class="mtName"><span class="rec"></span>Recording</div>'+
+      '<output></output><div class="mtBtns">'+button('stop','Square','Stop')+button('discard','X','Discard')+
+      '</div></div><div class="mtLane"><canvas aria-label="Live track waveform"></canvas></div>';
+    const plot=row.querySelector('canvas'),elapsed=row.querySelector('output');
+    take={at};rows.inert=true;sheet.insertBefore(row,bar);draw();
+    sc.scrollTop=sc.scrollHeight;
+    function paint(p){
+      const tip=at+p.frames;
+      if(tip/RATE*pps>=width-6)draw();
+      const view=Math.max(1,sc.clientWidth-rule.offsetLeft),head=tip/RATE*pps;
+      if(head<sc.scrollLeft||head>sc.scrollLeft+view*.92)
+        sc.scrollLeft=Math.max(0,head-view*.80);
+      plot.style.left=sc.scrollLeft+'px';plot.style.width=view+'px';
+      const [g,w,h]=canvas(plot);
+      const x0=at/RATE*pps-sc.scrollLeft,left=Math.max(0,x0),right=Math.min(w,head-sc.scrollLeft);
+      const span=right-left;
+      if(span>0){
+        g.fillStyle='#ff70841c';g.fillRect(left,5,span,h-10);
+        g.fillStyle='#ff8394';g.fillRect(left,5,span,2);
+        g.save();g.translate(left,0);
+        const data=p.columns(Math.max(0,Math.round((left-x0)*RATE/pps)),p.frames,span*devicePixelRatio);
+        plotPeaks(g,span,h,data,0,true);g.restore();
+      }
+      elapsed.textContent=time(p.frames);clock();
+      $('#mtDur').textContent='/ '+time(Math.max(tip,duration()));
+    }
+    return {paint,close(){
+      take=null;row.remove();rows.inert=false;draw();
+      sc.scrollLeft=scroll[0];sc.scrollTop=scroll[1];
+    }};
+  }
   function clock(){
     $('#mtClock').textContent=time(recording?recording.frames:pos);
-    bar.style.left=(rule.offsetLeft+pos/RATE*pps)+'px';
+    const head=take&&recording?take.at+recording.frames:pos;
+    bar.style.left=(rule.offsetLeft+head/RATE*pps)+'px';
     if(get('play').dataset.on!==String(!!playing)){
       get('play').dataset.on=String(!!playing);get('play').innerHTML=svg(playing?'Pause':'Play');
     }
@@ -251,6 +288,10 @@ window.Multi=(()=>{
     const w=sc.clientWidth-$('.mtCorner').offsetWidth;
     width=Math.max(100,w)*scale;
     pps=width/Math.max(1,duration()?duration()*1.06/RATE:30);
+    if(take){
+      pps=clamp(pps,24,Math.max(48,w/12));
+      width=Math.max(w,Math.ceil(pps*Math.max(duration()/RATE*1.06,(take.at+recording.frames)/RATE+15)));
+    }
     sheet.style.width=(width+$('.mtCorner').offsetWidth)+'px';
     $('.mtBrand img').src=classicView()?'logo-blue.svg':'logo.svg';
     const want=84/pps,pow=10**Math.floor(Math.log10(want));
@@ -260,7 +301,7 @@ window.Multi=(()=>{
       const mark=document.createElement('span');mark.style.left=i*tick*pps+'px';
       const s=i*tick;mark.textContent=s>=60?time(Math.round(s*RATE)).slice(0,tick>=1?-4:undefined):+(s.toFixed(5))+'s';rule.append(mark);
     }
-    $('#mtEmpty').hidden=!!tracks.length;rows.replaceChildren();
+    $('#mtEmpty').hidden=!!take||!!tracks.length;rows.replaceChildren();
     tracks.forEach((t,i)=>{
       const row=document.createElement('div');row.className='mtRow';row.dataset.row=i;
       row.style.setProperty('--tone',colors[i%colors.length]);row.style.height=t.height+'px';
@@ -569,7 +610,7 @@ window.Multi=(()=>{
       e.preventDefault();const i=+r.closest('.mtRow').dataset.row;
       setHeight(i,tracks[i].height+(k==='arrowup'?-12:12));rows.children[i].querySelector('.mtResize').focus();return;
     }
-    if(c&&k==='enter'){select(+c.closest('.mtRow').dataset.row,+c.dataset.clip);pos=current().at;actions();return;}
+    if(!recording&&c&&k==='enter'){select(+c.closest('.mtRow').dataset.row,+c.dataset.clip);pos=current().at;actions();return;}
     if(e.target.matches('input,select'))return;
     const id=e.ctrlKey||e.metaKey?({z:e.shiftKey?'redo':'undo',y:'redo',s:e.shiftKey?'export':'save',o:'open',c:'copy',v:'paste',x:'cut',a:'all',t:'trim',m:'silence'})[k]:
       ({' ':'play',s:'split',delete:'delete',backspace:'delete',home:'home',r:'record',escape:recording?'discard':activeRange()?'unselect':'stop'})[k];
@@ -579,7 +620,7 @@ window.Multi=(()=>{
     }
   },true);
   $('#mtSwitch').onclick=()=>enter();
-  return {enter,leave,retain,isProject,openProject,importFiles,action,exportMix,
+  return {enter,leave,takeView,retain,isProject,openProject,importFiles,action,exportMix,
     previewMeter:()=>analysis.live(null,true),refreshMeter:analysis.refresh,
     get active(){return !el.hidden;},get dirty(){return dirty();},
     cancel(){aborted=true;},addRecording(part){add([{name:'Recording',part,at:pos}]);}};

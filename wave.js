@@ -107,6 +107,7 @@ async function drawOverview(){
   if(generation===peakRevision)plotPeaks(g,w,h,floats(data),0,true);
 }
 function showPosition(){
+  if(recording?.view)return;
   let str=time(cursor);
   $('#pos').textContent=str.split('.')[0];$('#ms').textContent=(classicView()?':':'.')+str.split('.')[1];
   const needle=$('#needle'),mark=$('#selection');
@@ -139,6 +140,7 @@ wave.onpointermove=e=>{
 wave.onlostpointercapture=()=>{drag=null;drawAnalysis();};
 wave.ondblclick=e=>{if(lengthFrames&&!e.target.closest('button'))act('all');};
 wave.onwheel=e=>{
+  if(recording)return;
   if(!lengthFrames)return;
   e.preventDefault();
   if(e.shiftKey||e.deltaX) {

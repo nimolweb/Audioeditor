@@ -114,3 +114,14 @@
 @media(max-width:1040px){#mtDur{display:none}.mtBar{gap:3px;padding-inline:8px}.mtBar i{margin-inline:3px}}
 @media(max-width:800px){#mtAnalysis{grid-template-columns:155px repeat(2,minmax(0,1fr))}.analysisSource{padding-inline:7px}.analysisChart b span{display:none}.mtFoot.selecting #mtLevel{display:none}.mtFoot.selecting{font-size:11px;gap:5px}}
 
+
+/* The take is a temporary view. The original selection and audio stay untouched. */
+.capturing #wave,.capturing #overview,.mtTake .mtLane{cursor:default}
+.capturing #plot,.capturing #needle,.capturing #selection,.capturing #overview canvas:first-child,.capturing #window{visibility:hidden}
+#takePlot,#takeOverview,.mtTake canvas{pointer-events:none}
+.mtTake{height:152px;--tone:#ff778c}
+.mtTake .mtStrip{justify-content:center;gap:12px}
+.mtTake .mtName{color:var(--tone);font-weight:600}
+.mtTake output{font:600 16px ui-monospace,Consolas,monospace}
+.mtTake .mtLane{overflow:hidden}
+#mt .mtTake button{padding:5px 6px}
