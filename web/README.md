@@ -8,11 +8,11 @@ Each edit or decoded file can use 96 MiB of stereo PCM at 48 kHz, approximately 
 
 For a development checkout use Rust with the wasm32-unknown-unknown target, Emscripten, Git, Node and Python 3. From web run npm ci --ignore-scripts, python3 deps.py, cargo build --locked --release --target wasm32-unknown-unknown, node verify.cjs and python3 build.py. The pinned package graph is included in DEPENDENCIES.json. This private preview has not been cleared for redistribution.
 
-## Multitrack editing in Preview 4
+## Multitrack editing in Preview 5
 
 Choose Multitrack in the header. An open single-track edit becomes the first track when you enter for the first time. Add audio can select several local files at once. Drag clip titles horizontally to position them or vertically to move them between tracks. Click inside a clip and press S to split it. Use the bottom edge of a track to adjust its height, or focus that edge and use the arrow keys. Double-click the edge to restore the default height.
 
-Save project downloads a .wavecut file with all placed audio, names, clip offsets, track heights, pan, volume, solo and mute flags. Use Add audio to reopen a project on its own. Check the downloaded file before closing. Single-track browser storage is separate. Versions before Preview 3 lack the multitrack layout and may show the saved audio end to end. Reopen multitrack projects in Preview 4.
+Save project downloads a .wavecut file with all placed audio, names, clip offsets, track heights, pan, volume, solo and mute flags. Use Add audio to reopen a project on its own. Check the downloaded file before closing. Single-track browser storage is separate. Versions before Preview 3 lack the multitrack layout and may show the saved audio end to end. Reopen multitrack projects in Preview 5.
 
 Export mix writes one stereo file from the audible tracks. If the peak display shows clipping, lower track volumes before exporting. Track effects apply to the clips individually and can be undone until you close the project. Only the current edit goes into a saved project. In the browser, the combined project audio must fit within 96 MiB to save, and the mix including silent gaps must fit within 96 MiB to export. Use the desktop version for longer projects.
 
@@ -25,3 +25,9 @@ In either editor, open an effect, press Preview and adjust its settings while it
 Choose Tools → Check audio devices. Start at low volume. Use Left and Right to check the default output. Click Test for 3 seconds and speak to check the microphone. A meter shows the input peak. Closing the panel or hiding the tab stops the test. The test never puts samples in your project. To verify a real recording, use a new session, record a short spoken phrase, stop and play it back.
 
 At 48 kHz, new M4A exports use a sample-accurate movie clock. Wavecut removes any last-packet padding on import only when a single track has a matching clock and encoder delay. Other decoders may still expose padding. For lossless archives keep a session or WAV file.
+
+## Live recording in Preview 5
+
+Press R and allow microphone access. Watch the two channels and the red playhead as you record. The main waveform follows the latest audio after 27 seconds and the overview shows the full take. Stop inserts the recording at the cursor or replaces the selected range. The × button discards the take.
+
+In Multitrack, Record opens a temporary lane at the playhead. Stop keeps it as a new track and Discard leaves the project unchanged. Undo removes a saved take from the timeline. Save your work before closing.

@@ -169,6 +169,54 @@ async function verify(browserName){
       await page.evaluate(async()=>{await act('finish');if(recording||timeline[pointer].label!=='Record')throw Error('Worklet stop');await act('undo');});
       console.log('PASS chromium simulated microphone through actual AudioWorklet');
     }
+    if(full){
+      const take=await context.newPage();
+      take.setDefaultTimeout(15000);
+      take.on('pageerror',e=>errors.push(e.message));
+      await take.goto(page.url());
+      const begin=()=>take.locator('#transport [data-act=record]').click();
+      await begin();
+      await take.waitForFunction(()=>recording?.frames>=24000 && document.querySelector('#takePlot'));
+      const check=async()=>{
+        const c=$('#takePlot'),g=c.getContext('2d'),d=g.getImageData(0,0,c.width,c.height).data;
+        let head=0,ink=0;
+        for(let i=0;i<d.length;i+=4){
+          if(d[i]>220&&d[i+1]<145)head=Math.max(head,(i/4)%c.width);
+          if(d[i+2]>200&&d[i+1]>145&&d[i]<175)ink++;
+        }
+        return {head,ink,frames:recording.frames,ms:$('#ms').textContent,undo:pointer};
+      };
+      const a=await take.evaluate(check);
+      await take.waitForFunction(n=>recording.frames>=n+18000,a.frames);
+      const b=await take.evaluate(check);
+      assert.ok(a.head>0&&b.head>a.head&&b.ink>0&&a.ms!==b.ms&&a.undo===b.undo,JSON.stringify({a,b}));
+      await take.screenshot({path:'recording.png'});
+      await take.locator('#recbar [data-act=cancelRec]').click();
+      await take.waitForFunction(()=>!recording&&!busy&&!$('#takePlot')&&!lengthFrames&&!$('#empty').hidden);
+      await begin();
+      await take.waitForFunction(()=>recording?.frames>=16384);
+      await take.locator('#recbar [data-act=finish]').click();
+      await take.waitForFunction(()=>!recording&&!busy&&!$('#takePlot')&&lengthFrames>=16384);
+      await take.locator('#mtSwitch').click();
+      const startTrack=()=>take.locator('#mt .mtBar [data-m=record]').click();
+      await startTrack();
+      await take.waitForFunction(()=>recording?.frames>=24000&&$('.mtTake canvas')?.clientWidth>0);
+      const first=await take.locator('#mtNeedle').boundingBox();
+      await take.waitForFunction(x=>$('#mtNeedle').getBoundingClientRect().x>x+6,first.x);
+      assert.equal(await take.locator('#mtRows .mtClip').count(),1);
+      await take.screenshot({path:'recording-mix.png'});
+      await take.locator('.mtTake [data-m=discard]').click();
+      await take.waitForFunction(()=>!recording&&!busy&&!$('.mtTake')&&!$('#mtRows').inert);
+      assert.equal(await take.locator('#mtRows .mtClip').count(),1);
+      await startTrack();
+      await take.waitForFunction(()=>recording?.frames>=16384);
+      await take.locator('.mtTake [data-m=stop]').click();
+      await take.waitForFunction(()=>!recording&&!busy&&!$('.mtTake')&&$$('#mtRows .mtClip').length===2);
+      await take.locator('#mt [data-m=undo]').click();
+      assert.equal(await take.locator('#mtRows .mtClip').count(),1);
+      await take.close({runBeforeUnload:false});
+      console.log('PASS live waveform, advancing playhead, elapsed time, discard, stop and undo in both editors');
+    }
     await page.setViewportSize({width:960,height:680});
     await page.evaluate(async()=>{
       for(const a of ['modern','classic']){

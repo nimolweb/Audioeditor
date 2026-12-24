@@ -5,6 +5,7 @@ function closeCapture(rec){
   for(const node of [rec.input,rec.node,rec.splitter])node?.disconnect();
   $('#recbar').hidden=true;
   recording=null;
+  rec.view?.close();rec.view=null;
   meterReset();update();drawAnalysis();
 }
 
@@ -27,6 +28,7 @@ async function startRecording(){
     started=true;
     if(!track||track.readyState==='ended')throw new Error('Microphone disconnected.');
     recording=rec;
+    rec.view=window.openTakeView?.();
     const fail=error=>{
       rec.error??=error;
       if(!rec.stopping)finishRecording(true).catch(showError);
@@ -35,9 +37,10 @@ async function startRecording(){
     rec.node.port.onmessage=({data})=>{
       if(data===null){rec.drained?.();return;}
       if(rec.error)return;
-      if(rec.pending>=64){fail(new Error('Recording stopped because writes could not keep up.'));return;}
+      if(rec.pending>=256){fail(new Error('Recording stopped because writes could not keep up.'));return;}
       rec.pending++;
       rec.frames+=data.byteLength/8;
+      rec.view?.push(data);
       rec.queue=rec.queue.then(()=>rec.error?undefined:rpc('recBlock',{data:base64(data)}))
         .catch(fail).finally(()=>rec.pending--);
       $('#recbar strong').textContent=time(rec.frames);
@@ -51,7 +54,7 @@ async function startRecording(){
       }).catch(showError);
     };
     $('#recbar').hidden=false;$('#recbar strong').textContent=time(0);update();
-    function tick(){if(recording===rec){monitor();requestAnimationFrame(tick);}}
+    function tick(){if(recording===rec){requestAnimationFrame(tick);monitor();rec.view?.tick();}}
     tick();
   }catch(error){
     closeCapture(rec);

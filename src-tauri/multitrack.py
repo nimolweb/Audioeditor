@@ -3,15 +3,19 @@ from pathlib import Path
 import shutil
 
 def stage(site):
-    for name in ("regions.js","live.js","inspect.js","mix.js","multitrack.js","multitrack.css"):
+    for name in ("record-view.js","regions.js","live.js","inspect.js","mix.js","multitrack.js","multitrack.css"):
         shutil.copyfile(Path(__file__).with_name(name),site/name)
     def hook(name,a,b):
         p=site/name
         text=p.read_text(encoding="utf8")
         if text.count(a)!=1: raise ValueError("Review multitrack hook "+a)
         p.write_text(text.replace(a,b),encoding="utf8")
-    hook("index.html",'</head>', '<link rel="stylesheet" href="multitrack.css">\n<script src="mix.js" defer></script>\n<script src="regions.js" defer></script>\n<script src="live.js" defer></script>\n<script src="inspect.js" defer></script>\n<script src="multitrack.js" defer></script>\n</head>')
+    hook("index.html",'</head>', '<link rel="stylesheet" href="multitrack.css">\n<script src="mix.js" defer></script>\n<script src="regions.js" defer></script>\n<script src="live.js" defer></script>\n<script src="inspect.js" defer></script>\n<script src="record-view.js" defer></script>\n<script src="multitrack.js" defer></script>\n</head>')
     hook("index.html",'<button id="panelToggle"', '<button id="mtSwitch" title="Open the multitrack editor">Multitrack</button>\n  <button id="panelToggle"')
+    # Send 2048 stereo frames per message for ~43 ms waveform updates.
+    hook("recorder.js","new Float32Array(16384)","new Float32Array(4096)")
+    hook("wave.js","wave.onwheel=e=>{","wave.onwheel=e=>{\n  if(recording)return;")
+    hook("wave.js","function showPosition(){","function showPosition(){\n  if(recording?.view)return;")
     hook("platform.js","pcm peaks recStart", "openTracks dropTracks pcm peaks recStart")
     hook("editor.js","if(preview)keep.add(preview.id);","if(preview)keep.add(preview.id);\n  window.Multi?.retain(keep);window.LiveEffects?.retain(keep);")
     hook("editor.js","data:saved===timeline[pointer]?", "data:!window.Multi?.dirty&&saved===timeline[pointer]?")
