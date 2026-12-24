@@ -11,7 +11,7 @@ use wavecut_audio_core::{
     MAX_DISK_FRAMES, MAX_PARTS, MAX_PEAK_WIDTH,
 };
 
-const TIMEOUT: Duration = Duration::from_secs(600);
+const TIMEOUT: Duration = Duration::from_secs(1800);
 const INPUT_TYPES: &[&str] = &[
     "wavecut", "wav", "mp3", "flac", "m4a", "aac", "ogg", "opus",
     "aif", "aiff", "wma", "webm", "mp4", "mov", "mkv",
@@ -147,11 +147,12 @@ impl Editor {
         Ok(json!({"part":self.register(part),"name":name,"tags":meta.tags,"positions":meta.positions}))
     }
 
-    fn record_block(&mut self, data: &str) -> Result<()> {
-        // One AudioWorklet message is at most 8192 interleaved stereo frames.
-        if data.is_empty() || data.len() > 87_384 { return Err(Error::Limit); }
+    fn record_block(&mut self, data: &str, batch: bool) -> Result<()> {
+        // Recorded blocks contain at most 8192 frames. The mix renderer can send 3 s.
+        let limit: usize = if batch { 48000 * 3 * 8 } else { 65_536 };
+        if data.is_empty() || data.len() > limit.div_ceil(3) * 4 { return Err(Error::Limit); }
         let buf = BASE64.decode(data).map_err(|_| Error::InvalidPcm)?;
-        if buf.len() > 65_536 || buf.len() % 8 != 0 || buf.chunks_exact(4).any(|b|
+        if buf.len() > limit || buf.len() % 8 != 0 || buf.chunks_exact(4).any(|b|
             !f32::from_le_bytes(b.try_into().unwrap()).is_finite()) {
             return Err(Error::InvalidPcm);
         }
@@ -213,8 +214,8 @@ impl Editor {
                 if self.recording() { return Err(Error::Processing); }
                 self.recording = Some((io(tempfile::tempfile_in(self.scratch.path()))?, 0));
             }
-            Op::RecBlock { data } => {
-                if let Err(e) = self.record_block(&data) {
+            Op::RecBlock { data, batch } => {
+                if let Err(e) = self.record_block(&data, batch) {
                     self.recording = None;
                     return Err(e);
                 }
@@ -300,17 +301,30 @@ impl Editor {
                     return Ok(Value::String(basename(&path)?));
                 }
             }
-            Op::Export { parts, name, tags, format, rate, channels, bitrate } => {
+            Op::Export { parts, name, tags, format, rate, channels, bitrate, preview, max_bytes } => {
                 let parts = self.resolve(parts)?;
                 let (format, ext) = protocol::format(&format).ok_or(Error::Unsupported)?;
                 if !matches!(rate, 22050 | 32000 | 44100 | 48000) || !matches!(channels, 1 | 2)
-                    || !matches!(bitrate, 64 | 96 | 128 | 160 | 192 | 256 | 320) {
+                    || !(32..=320).contains(&bitrate)
+                    || max_bytes.is_some_and(|n| !(1_000_000..=4_000_000_000).contains(&n)) {
                     return Err(Error::Unsupported);
                 }
                 let options = EncodeOptions { format, rate, channels, bitrate_kbps: bitrate, tags };
+                if preview {
+                    if self.store.length(&parts)? > 480_000 { return Err(Error::Limit); }
+                    let dir = io(tempfile::tempdir_in(self.scratch.path()))?;
+                    let temp = dir.path().join(format!("preview.{ext}"));
+                    let codecs = self.codecs()?;
+                    codecs.export(&self.store, &parts, &options, &temp, ct)?;
+                    let (part, _) = codecs.import_desktop(&mut self.store, &temp, ct)?;
+                    return Ok(self.register(part));
+                }
                 if let Some(path) = files.save(&suggestion(&name, ext), ext) {
                     valid_file(&path, &[ext], true)?;
-                    self.codecs()?.export(&self.store, &parts, &options, &path, ct)?;
+                    // Enforce the upload ceiling before the atomic destination swap.
+                    let encoder = LocalCodecs::new(&runtime::ffmpeg(&self.runtime)?, self.scratch.path(),
+                        MAX_DISK_FRAMES, max_bytes.unwrap_or(4 * 1024 * 1024 * 1024), TIMEOUT)?;
+                    encoder.export(&self.store, &parts, &options, &path, ct)?;
                     return Ok(Value::String(basename(&path)?));
                 }
             }
@@ -343,6 +357,35 @@ mod tests {
         if req["op"] != "release" { req["seq"] = json!(42); }
         let (_, op) = Op::parse(&req.to_string()).unwrap();
         editor.execute(op, &mut Dialog(path.map(Path::to_owned)), &CancelToken::default(), |_| {})
+    }
+
+    #[test]
+    #[ignore = "runs against the packaged release runtime"]
+    fn two_hour_record_and_export() {
+        let root = tempfile::tempdir().unwrap();
+        let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/release/runtime");
+        let mut host = Editor::new(root.path(), runtime).unwrap();
+        send(&mut host, json!({"op":"recStart"}), None).unwrap();
+        // Accelerated silence through the same append path as the microphone.
+        let frames = 48_000_u64 * 7200;
+        let block = BASE64.encode(vec![0; 8192 * 8]);
+        for _ in 0..frames/8192 { host.record_block(&block, false).unwrap(); }
+        if frames%8192 != 0 {
+            host.record_block(&BASE64.encode(vec![0; (frames%8192*8) as usize]), false).unwrap();
+        }
+        let part = send(&mut host,json!({"op":"recFinish"}),None).unwrap();
+        assert_eq!(part["length"], frames);
+        let end = json!({"id":part["id"],"start":frames-48000,"length":48000});
+        let tail = send(&mut host,json!({"op":"pcm","parts":[end]}),None).unwrap();
+        assert_eq!(BASE64.decode(tail.as_str().unwrap()).unwrap().len(),384000);
+        let path = root.path().join("speech.m4a");
+        let req = json!({"op":"export","parts":[part],"name":"speech","tags":{},
+            "format":"m4a","channels":1,"rate":48000,"bitrate":48,"maxBytes":50000000});
+        send(&mut host,req,Some(&path)).unwrap();
+        assert!((1000..=50000000).contains(&fs::metadata(&path).unwrap().len()));
+        let doc = send(&mut host,json!({"op":"open"}),Some(&path)).unwrap();
+        assert!(doc["part"]["length"].as_u64().unwrap().abs_diff(frames)<2048);
+        println!("PASS 2-hour recording, last-second read, AAC export under 50 MB and reopen");
     }
 
     #[test]
@@ -449,6 +492,11 @@ mod tests {
             let path = dir.path().join(format!("output-{key}.{ext}"));
             let req = json!({"op":"export","name":"practice","format":key,"rate":48000,
                 "channels":2,"bitrate":192,"parts":[part],"tags":{"title":"សាកល្បង"}});
+            let mut probe = req.clone();
+            probe["preview"] = json!(true);
+            if matches!(ext, "opus" | "m4a") { probe["bitrate"] = json!(41); probe["channels"] = json!(1); }
+            let result = send(&mut host, probe, None).unwrap();
+            assert!(result["length"].as_u64().unwrap().abs_diff(96000) < 2400);
             send(&mut host, req, Some(&path)).unwrap_or_else(|e| panic!("export {key}: {e:?}"));
             let reopened = send(&mut host, json!({"op":"open"}),Some(&path)).unwrap();
             let n = reopened["part"]["length"].as_u64().unwrap();

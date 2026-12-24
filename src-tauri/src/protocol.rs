@@ -31,7 +31,7 @@ pub enum Op {
     Pcm { parts: Vec<Slice> },
     Peaks { parts: Vec<Slice>, width: u32 },
     RecStart {},
-    RecBlock { data: String },
+    RecBlock { data: String, #[serde(default)] batch: bool },
     RecCancel {},
     RecFinish {},
     Effect {
@@ -48,6 +48,8 @@ pub enum Op {
     Export {
         parts: Vec<Slice>, name: String, tags: CodecTags,
         format: String, rate: u32, channels: u8, bitrate: u32,
+        #[serde(default)] preview: bool,
+        #[serde(rename = "maxBytes")] max_bytes: Option<u64>,
     },
 }
 

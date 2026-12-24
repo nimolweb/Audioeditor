@@ -125,3 +125,15 @@
 .mtTake output{font:600 16px ui-monospace,Consolas,monospace}
 .mtTake .mtLane{overflow:hidden}
 #mt .mtTake button{padding:5px 6px}
+
+#uploadSettings label{margin:9px 0}
+#uploadSettings select,#uploadSettings #targetMB{width:62%;min-width:0}
+#uploadSettings .estimate{padding:12px 14px;margin:14px 0;border-radius:9px;background:#78baff12;border:1px solid #78baff40}
+#uploadSettings strong{display:block;color:var(--mint);font-size:19px;letter-spacing:-.35px;font-variant-numeric:tabular-nums}
+#uploadSettings small{display:block;line-height:1.4;margin-top:4px;font-size:12px}
+#uploadSettings p{margin:5px 0 0}
+#uploadSettings .warn{color:#ffc77c}
+#uploadSettings #archiveRow{justify-content:flex-start}
+#uploadSettings .buttons{margin-top:16px;flex-wrap:wrap}
+#uploadSettings #preview{margin-right:auto}
+#uploadSettings [hidden]{display:none!important}

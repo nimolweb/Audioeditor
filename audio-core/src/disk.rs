@@ -3,7 +3,7 @@ use crate::{AudioError,AudioResult,CancelToken,Part,PcmStore,SessionMetadata};
 use std::{fs::{self,File,OpenOptions},io::{Read,Write,Seek,SeekFrom},path::{Path,PathBuf},sync::{Mutex,atomic::{AtomicU64,Ordering}}};
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt,OpenOptionsExt};
-pub const MAX_DISK_FRAMES:u64=512*1024*1024; // 4 GiB PCM + up to 32 MiB peak cache.
+pub const MAX_DISK_FRAMES:u64=1536*1024*1024; // 12 GiB PCM, enough for two long tracks and mix scratch.
 static NEXT:AtomicU64=AtomicU64::new(1);
 fn name(prefix:&str)->String {
     format!(".wavecut-{}-{}-{}",prefix,std::process::id(),NEXT.fetch_add(1,Ordering::Relaxed))

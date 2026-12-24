@@ -43,6 +43,8 @@ jobs:
           python3 restore.py --release
       - name: Compile optimized application without the test harness
         run: cargo build --release --locked --manifest-path src-tauri/Cargo.toml
+      - name: Check two hours of PCM capture, seek and AAC round trip
+        run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib two_hour_record_and_export -- --ignored --nocapture
       - name: Assemble, install, test and seal for private transfer
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}

@@ -109,7 +109,7 @@ async function encode(bytes,m) {
   const codecs={wav:'pcm_s16le',wav24:'pcm_s24le',mp3:'libmp3lame',flac:'flac',m4a:'aac',ogg:'libvorbis',opus:null};
   const ext=m.format==='wav24'?'wav':m.format;
   check(Object.hasOwn(codecs,m.format)&&[1,2].includes(m.channels)&&[22050,32000,44100,48000].includes(m.rate)
-    &&[64,96,128,160,192,256,320].includes(m.bitrate),'Invalid export settings.');
+    &&Number.isInteger(m.bitrate)&&m.bitrate>=32&&m.bitrate<=320,'Invalid export settings.');
   if(m.format==='opus')return opus(bytes,m);
   const args=[...raw,'-i','input','-ac',String(m.channels),'-ar',String(m.rate),'-c:a',codecs[m.format]];
   if(m.format==='m4a'&&m.rate===48000)args.push('-movie_timescale','48000','-f','ipod');

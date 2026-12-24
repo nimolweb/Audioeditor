@@ -125,7 +125,7 @@ const WavecutWeb=(()=>{
     switch(m.op){
       case 'ready':return false;
       case 'state':dirty=m.data==='dirty';document.title=(dirty?'* ':'')+(m.name||'Wavecut')+' · Wavecut Web';return;
-      case 'updateInfo':return {version:'Web 1.3.0 preview 5'};
+      case 'updateInfo':return {version:'Web 1.3.0 preview 6'};
       case 'release':
         const keep=new Set(m.keep);
         for(const [key,a] of clips)if(!keep.has(key)){used-=a.byteLength;clips.delete(key);}
@@ -145,11 +145,16 @@ const WavecutWeb=(()=>{
         return register(result.bytes);
       }
       case 'save':return download(m,(await pack(m)).bytes);
-      case 'export':return download(m,(await render({...m,parts:undefined},join(m.parts))).bytes);
+      case 'export':{
+        const {bytes}=await render({...m,parts:undefined},join(m.parts));
+        if(m.preview)return register((await render({op:'decode'},bytes)).bytes);
+        if(m.maxBytes)require(bytes.length<=m.maxBytes,'Export exceeds the target size.');
+        return download(m,bytes);
+      }
       case 'recStart':require(!take,'Already recording.');take={chunks:[],n:0};return null;
       case 'recBlock':{
-        require(take&&m.data.length<=87384,'Invalid recording block.');
-        const chunk=Uint8Array.from(atob(m.data),x=>x.charCodeAt(0));
+        require(take&&(m.batch?m.data instanceof ArrayBuffer&&m.data.byteLength<=1152000:m.data.length<=87384),'Invalid recording block.');
+        const chunk=m.batch?new Uint8Array(m.data):Uint8Array.from(atob(m.data),x=>x.charCodeAt(0));
         require(chunk.length%8===0,'Invalid recording block.');
         limit(take.n+chunk.length);
         require(used+take.n+chunk.length<=quota,'Not enough memory for this recording.');

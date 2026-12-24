@@ -3,14 +3,14 @@ from pathlib import Path
 import shutil
 
 def stage(site):
-    for name in ("record-view.js","regions.js","live.js","inspect.js","mix.js","multitrack.js","multitrack.css"):
+    for name in ("export.js","record-view.js","regions.js","live.js","inspect.js","mix.js","multitrack.js","multitrack.css"):
         shutil.copyfile(Path(__file__).with_name(name),site/name)
     def hook(name,a,b):
         p=site/name
         text=p.read_text(encoding="utf8")
         if text.count(a)!=1: raise ValueError("Review multitrack hook "+a)
         p.write_text(text.replace(a,b),encoding="utf8")
-    hook("index.html",'</head>', '<link rel="stylesheet" href="multitrack.css">\n<script src="mix.js" defer></script>\n<script src="regions.js" defer></script>\n<script src="live.js" defer></script>\n<script src="inspect.js" defer></script>\n<script src="record-view.js" defer></script>\n<script src="multitrack.js" defer></script>\n</head>')
+    hook("index.html",'</head>', '<link rel="stylesheet" href="multitrack.css">\n<script src="export.js" defer></script>\n<script src="mix.js" defer></script>\n<script src="regions.js" defer></script>\n<script src="live.js" defer></script>\n<script src="inspect.js" defer></script>\n<script src="record-view.js" defer></script>\n<script src="multitrack.js" defer></script>\n</head>')
     hook("index.html",'<button id="panelToggle"', '<button id="mtSwitch" title="Open the multitrack editor">Multitrack</button>\n  <button id="panelToggle"')
     # Send 2048 stereo frames per message for ~43 ms waveform updates.
     hook("recorder.js","new Float32Array(16384)","new Float32Array(4096)")
@@ -63,5 +63,8 @@ def stage(site):
   }else $('#apply').onclick=()=>{
     if(!busy&&!$$('.arg').some(x=>!x.value||!x.reportValidity()))commitEffect($$('.arg').map(e=>+e.value)).catch(showError);
   };"""+text[b:]
+    a=text.index('function exportAudio(){')
+    b=text.index('function tempoTools(){',a)
+    text=text[:a]+"function exportAudio(){return WaveExport.single();}\n"+text[b:]
     p.write_text(text,encoding="utf8")
 
