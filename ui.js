@@ -199,7 +199,7 @@ async function act(a,file){
     case 'localSave':case 'localOpen':case 'localDelete':return WavecutWeb.local(a);
     case 'about':{
       const info=await rpc('updateInfo');
-      const d=dialog('Wavecut '+info.version,'<p>Browser preview. Local processing only. Each edit can use up to 96 MiB of PCM (4 min 22 s). Shared history uses up to 192 MiB. RNNoise cleans speech on this computer. Choose Manual noise reduction for the original filter.</p><p>Sessions store your current audio, tags and selection. Undo history lasts until you close the session.</p><p>Uses Xiph RNNoise, FFmpeg WebAssembly, Rubber Band and Lucide icons. Downloads are saved by your browser. Clear site data to remove local copies.</p><p><a style="color:inherit" href="sources.html" target="_blank" rel="noopener">Source and licenses</a></p><div class="buttons row"><button data-close>Close</button></div>');
+      const d=dialog('Wavecut '+info.version,'<p>Local processing only. Two hours requires about 2.8 GB of temporary storage per stereo track. Apply effects to selections of up to 4 min 22 s. RNNoise cleans speech on this computer. Choose Manual noise reduction for the original filter.</p><p>Sessions store your current audio, tags and selection. Undo history lasts until you close the session.</p><p>Uses Xiph RNNoise, FFmpeg WebAssembly, Rubber Band and Lucide icons. Downloads are saved by your browser. Clear site data to remove local copies.</p><p><a style="color:inherit" href="sources.html" target="_blank" rel="noopener">Source and licenses</a></p><div class="buttons row"><button data-close>Close</button></div>');
       
       return d;
     }

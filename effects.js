@@ -138,31 +138,7 @@ async function saveSession(){
   let file=await work('Saving session…',()=>rpc('save',{parts,name:docName||'Untitled',tags,positions:[start,end,cursor]}));
   if(file){notice('Download requested. Check your downloads for '+file);}
 }
-function exportAudio(){
-  const modal=dialog('Export audio',`
-    <label>Format<select id="type"><option value="wav">WAV · 16-bit PCM</option><option value="wav24">WAV · 24-bit PCM</option><option value="mp3">MP3</option><option value="flac">FLAC</option><option value="m4a">M4A · AAC</option><option value="ogg">OGG · Vorbis</option><option value="opus">Opus</option></select></label>
-    <label>Range<select id="scope"><option value="all">Entire audio</option><option value="part" ${!selected()?'disabled':''}>Selection only</option></select></label>
-    <label>Channels<select id="channels"><option value="2">Stereo</option><option value="1">Mono</option></select></label>
-    <label>Sample rate<select id="rate"><option value="48000">48,000 Hz</option><option value="44100">44,100 Hz</option><option value="32000">32,000 Hz</option><option value="22050">22,050 Hz</option></select></label>
-    <label><span id="bitLabel">Bit rate</span><select id="bitrate">${[64,96,128,160,192,256,320].map(b=>`<option value="${b}" ${b===192?'selected':''}>${b} kbps</option>`).join('')}</select></label>
-    <small id="outTime"></small>${buttons('Export')}`);
-  const updateForm=()=>{
-    let fmt=$('#type').value;
-    $('#bitrate').parentElement.hidden=['wav','wav24','flac'].includes(fmt);
-    $('#bitLabel').textContent=fmt==='ogg'?'Approx. quality':'Bit rate';
-    $('#rate').disabled=fmt==='opus';
-    if(fmt==='opus')$('#rate').value='48000';
-    $('#outTime').textContent='Duration  '+time($('#scope').value==='all'?lengthFrames:end-start);
-  };
-  modal.onchange=updateForm;updateForm();
-  $('#apply').onclick=async()=>{
-    try{
-      const partial=$('#scope').value==='part';
-      let file=await work('Exporting audio…',()=>rpc('export',{parts:partial?segment(parts,start,end):parts,name:docName||'Audio',tags,format:$('#type').value,rate:+$('#rate').value,channels:+$('#channels').value,bitrate:+$('#bitrate').value}));
-      if(file){modal.close();notice('Download requested for '+file);}
-    }catch(e){showError(e);}
-  };
-}
+function exportAudio(){return WaveExport.single();}
 function tempoTools(){
   let taps=[],interval=null;
   const modal=dialog('Tempo tools',`<p>Tap along with playback to measure the tempo.</p>

@@ -144,33 +144,33 @@ window.Multi=(()=>{
   }
   function exportDialog(){
     pause();
-    const d=dialog('Export mix','<p>Export '+time(duration())+' of stereo audio with current volume, pan, mute and solo settings.</p>'+
-      '<label>Format<select id="mtType"><option value="wav">WAV · 16-bit</option><option value="wav24">WAV · 24-bit</option>'+
-      '<option value="flac">FLAC</option><option value="mp3">MP3</option><option value="m4a">M4A</option><option value="ogg">OGG</option><option value="opus">Opus</option></select></label>'+
-      '<small>48 kHz · 192 kbps for lossy formats. Save the project separately to keep editing.</small>'+buttons('Export mix'));
-    $('#apply').onclick=()=>exportMix($('#mtType').value).then(file=>{if(file){d.close();notice('Mix output · '+file);}}).catch(showError);
+    const range=activeRange(),n=duration();
+    WaveExport.open({mix:true,frames:n,position:pos,
+      selection:range&&range.a<n?[range.a,Math.min(range.b,n)]:null,send:exportMix});
   }
-  async function exportMix(format){
-    const n=duration();if(!n||busy)return;
+  async function exportMix(options,from=0,to=duration()){
+    if(typeof options==='string')options={format:options,channels:2,rate:RATE,bitrate:192};
+    if(to<=from||busy)return;
     aborted=false;
     return work('Mixing tracks…',async()=>{
       let writing=false,high=0;
       try{
         await rpc('recStart');writing=true;
-        for(let a=0;a<n;a+=RATE){
-          const {pcm,peak}=await block(a,Math.min(a+RATE,n),()=>aborted);
+        for(let a=from;a<to;a+=3*RATE){
+          const next=Math.min(a+3*RATE,to);
+          const {pcm,peak}=await block(a,next,()=>aborted);
           high=Math.max(high,peak);
-          for(let i=0;i<pcm.length;i+=16384){
-            if(aborted)throw Error('Cancelled');
-            await rpc('recBlock',{data:base64(pcm.slice(i,i+16384).buffer)});
-          }
-          $('#busy b').textContent='Mixing tracks · '+Math.min(100,Math.round((a+RATE)*100/n))+'%';
+          if(aborted)throw Error('Cancelled');
+          await rpc('recBlock',{batch:true,data:platform.kind==='worker'?pcm.buffer:base64(pcm.buffer)});
+          $('#busy b').textContent='Mixing tracks · '+Math.round((next-from)*100/(to-from))+'%';
         }
         if(aborted)throw Error('Cancelled');
         const mixed=await rpc('recFinish');writing=false;peak(high);
         if(aborted)throw Error('Cancelled');
-        $('#busy b').textContent='Exporting mix…';
-        return await rpc('export',{parts:[mixed],name:'Mix.wav',tags:{},format,channels:2,rate:RATE,bitrate:192});
+        $('#busy b').textContent=options.preview?'Encoding preview…':'Exporting mix…';
+        const result=await rpc('export',{parts:[mixed],name:'Mix.wav',tags:{},...options});
+        if(options.preview)preview=result;
+        return result;
       }finally{if(writing)await rpc('recCancel');collect();}
     });
   }

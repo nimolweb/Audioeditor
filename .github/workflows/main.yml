@@ -15,10 +15,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Get the Preview 5 browser tests and reference data
+      - name: Get the Preview 6 browser tests and reference data
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: ff080457f23136f9c27c54bf4138c1d1d091713f
+          ref: 7e86e9a841b14cb1865e16c6c4d9890cb77a2548
           path: reference
           persist-credentials: false
       - name: Serve the checked-in application at its project path
@@ -73,7 +73,7 @@ jobs:
       - name: Exercise the live recording display with a simulated microphone
         working-directory: reference/web
         run: |
-          timeout 115 node <<'JS'
+          timeout 185 node <<'JS'
           const {chromium}=require('playwright');
           const assert=require('node:assert/strict');
           (async()=>{
@@ -96,12 +96,21 @@ jobs:
               });
               const start=await read();
               await page.setViewportSize({width:1100,height:750});
-              await page.waitForFunction(()=>recording?.frames>31*48000,null,{timeout:52000});
+              await page.waitForFunction(()=>recording?.frames>47*48000,null,{timeout:78000});
               const later=await read();
               assert.ok(start.ratio>0 && later.ratio>0.88 && later.ratio<0.93 && later.ink>start.ink);
               console.log('PASS public live waveform, resize, 30-second scrolling window',start,later);
               await page.locator('#recbar [data-act=finish]').click();
-              await page.waitForFunction(()=>!busy&&!recording&&lengthFrames>31*48000&&!$('#takePlot'));
+              await page.waitForFunction(()=>!busy&&!recording&&lengthFrames>47*48000&&!$('#takePlot'));
+              await page.evaluate(()=>act('export'));
+              await page.selectOption('#preset','speech');
+              await page.fill('#targetMB','1');
+              const event=page.waitForEvent('download',{timeout:45000});
+              await page.click('#apply');
+              const result=await event;
+              const bytes=require('node:fs').statSync(await result.path()).size;
+              assert.ok(bytes>0&&bytes<=1e6&&result.suggestedFilename().endsWith('.m4a'));
+              console.log('PASS live browser disk-backed recording and AAC download',bytes);
               await page.locator('#mtSwitch').click();
               await page.locator('#mt .mtBar [data-m=record]').click();
               await page.waitForFunction(()=>recording?.frames>48000&&$('.mtTake canvas')?.width>100);
