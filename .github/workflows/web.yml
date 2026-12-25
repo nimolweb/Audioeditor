@@ -85,7 +85,7 @@ jobs:
           timeout 1000 node long.test.cjs
       - name: Seal tested private preview
         run: |
-          python3 -m zipfile -c packages/Wavecut-Preview7-Screens.zip vocals.png export.png multitrack.png range.png live.png recording.png recording-mix.png
+          python3 -m zipfile -c packages/Wavecut-Preview8-Screens.zip vocals.png mic-only.png mic-detail.png export.png multitrack.png range.png live.png recording.png recording-mix.png
           node ../ci/seal.cjs packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

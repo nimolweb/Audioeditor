@@ -49,3 +49,13 @@ For a song, load the backing in Multitrack and put the playhead where the vocal 
 Select your vocal track or highlight a phrase. Try **Radio Pop**, **Worship Lead**, **Classical** or **Podcast**. **Set input** estimates gain using up to 12 seconds from the preview start. Pick a strong phrase for this step. Adjust **Tone**, **Dynamics** and **Space & level** during preview. Compare **Original** and **Processed**. **In mix** adds the other audible tracks. Save your settings with **Save preset** on this device.
 
 **Apply** renders the selected audio and **Undo** restores it. In Multitrack, each clip retains its length and position. Delay and reverb end at clip or selection boundaries. A looped preview or overlapping clips can sound different around those edges. Keep a separate dry project before exporting. These 20 starting points can shape a voice recorded on a Q2U or another mic. They cannot repair a clipped take or remove room reflections.
+
+### Mic modeling and vocal mixing
+
+The two switches in Vocal Studio work independently. **Mic modeling** comes first. Choose a microphone in the menu above the presets. The source is your existing recording or the dry input you choose under **Record**. The seven tonal profiles are designed for a Samson Q2U. Their names describe the intended sound. They are original approximations, with no manufacturer affiliation or measured capsule emulation.
+
+- Choose **Original · Samson Q2U** or switch off **Mic modeling** to hear your usual vocal mix.
+- Turn off **Vocal mixing** to hear only the mic profile. Try the U87 for balanced mids, the ELA M 251 for an airy lead, or the SM7B for a smoother top end.
+- Adjust **Intensity** from 0 to 100%. **Shape** opens low richness, clarity, air, tube warmth and sibilance controls. **Match level** automatically balances each profile against the input before mixing. It starts on. The vocal mixer can still change output volume.
+- **Back to mix** returns to the 20 vocal presets. Choosing or saving a vocal preset leaves microphone settings separate. A different microphone loads its own tone settings and keeps your intensity and level matching choice.
+- **Original** and **Processed** compare the dry audio with all enabled stages. **Apply** writes the enabled stages to the selected audio as a single undoable edit. Applying twice stacks the processing. The mic controls stay available in this session. Keep a dry copy of your project for future adjustments.

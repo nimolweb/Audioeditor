@@ -141,15 +141,15 @@ const VocalAudio=(()=>{
       for(let i=1;i<data.length&&x(i*RATE/a.fftSize)<w+8;i++)g.lineTo(x(i*RATE/a.fftSize),h-19-data[i]*(h-23)/255);
       g.lineTo(w,h-19);g.closePath();g.fill();
     }
-    const filters=VocalDSP.eq(p);
+    const curve=VocalDSP.displayEQ(p);
     g.beginPath();
-    for(let i=0;i<=w;i+=2)g.lineTo(i,y(original?0:VocalDSP.response(filters,30*600**(i/w))));
+    for(let i=0;i<=w;i+=2)g.lineTo(i,y(original?0:curve.at(30*600**(i/w))));
     g.strokeStyle=original?'#aabbc0':'#55e7cf';g.lineWidth=2;g.stroke();
     g.lineTo(w,h-19);g.lineTo(0,h-19);g.closePath();
     const grad=g.createLinearGradient(0,0,0,h-18);grad.addColorStop(0,'#30d6bd40');grad.addColorStop(1,'#30d6bd04');
     g.fillStyle=grad;g.fill();
-    if(!original)for(const f of [p.cut,160,360,3200,10000]){
-      g.fillStyle='#122126';g.beginPath();g.arc(x(f),y(VocalDSP.response(filters,f)),3.5,0,Math.PI*2);g.fill();g.stroke();
+    if(!original)for(const f of curve.points){
+      g.fillStyle='#122126';g.beginPath();g.arc(x(f),y(curve.at(f)),3.5,0,Math.PI*2);g.fill();g.stroke();
     }
   }
   return {engine,sound,single,apply,plot,cancel:()=>{cancelled=true;}};

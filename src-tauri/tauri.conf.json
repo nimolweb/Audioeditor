@@ -1,6 +1,6 @@
 {
   "productName": "Wavecut",
-  "version": "1.3.0-dev.7",
+  "version": "1.3.0-dev.8",
   "identifier": "com.nimolweb.wavecut.dev",
   "build": { "frontendDist": "frontend" },
   "app": {
