@@ -22,6 +22,10 @@ module.exports=async function vocal(context,url,engine){
       window.dryTest={parts:JSON.stringify(parts),n:lengthFrames,pcm:floats(await rpc('pcm',{parts:segment(parts,start,end)}))};
     });
     await click('[data-act=vocal]');assert.equal(await p.locator('#vsList button').count(),20);
+    assert.ok(await p.evaluate(()=>{
+      const chart=$('#vsCanvas').getBoundingClientRect(),head=$('#vsSave').getBoundingClientRect();
+      return chart.top>=head.bottom&&chart.width>250&&chart.width<650;
+    }));
     await preview();
     await click('#vsDry');assert.equal(await p.getAttribute('#vsWet','aria-pressed'),'false');
     await click('#vsWet');await click('#vsFit');await p.waitForFunction(()=>!$('#vsFit').disabled);
