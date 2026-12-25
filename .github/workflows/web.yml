@@ -2,7 +2,7 @@ name: Wavecut offline browser
 on:
   push:
     branches: [development/v1.3.0]
-    paths: ['web/**','app/**','audio-core/**','src-tauri/src/effects.rs','src-tauri/capture.js','src-tauri/record-view.js','src-tauri/devices.js','src-tauri/restore.py','src-tauri/multitrack.*','src-tauri/export.js','src-tauri/mix.js','src-tauri/regions.js','src-tauri/live.js','src-tauri/inspect.js','.github/workflows/web.yml','ci/seal.cjs','ci/recipient.pem']
+    paths: ['web/**','app/**','audio-core/**','src-tauri/src/effects.rs','src-tauri/capture.js','src-tauri/record-view.js','src-tauri/devices.js','src-tauri/restore.py','src-tauri/multitrack.*','src-tauri/export.js','src-tauri/vocal*','tests/vocal*','src-tauri/mix.js','src-tauri/regions.js','src-tauri/live.js','src-tauri/inspect.js','.github/workflows/web.yml','ci/seal.cjs','ci/recipient.pem']
 permissions:
   contents: read
 jobs:
@@ -43,7 +43,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           python3 build.py
-          node --test ../tests/export.test.cjs ../tests/multitrack.test.cjs ../tests/regions.test.cjs
+          node --test ../tests/vocal.test.cjs ../tests/export.test.cjs ../tests/multitrack.test.cjs ../tests/regions.test.cjs
           (cd ../src-tauri && python3 prepare.py && node tests/cases.cjs)
           for js in site/*.js; do node --check "$js"; done
           npm audit --omit=dev --audit-level=high
@@ -85,7 +85,7 @@ jobs:
           timeout 1000 node long.test.cjs
       - name: Seal tested private preview
         run: |
-          python3 -m zipfile -c packages/Wavecut-Preview6-Screens.zip export.png multitrack.png range.png live.png recording.png recording-mix.png
+          python3 -m zipfile -c packages/Wavecut-Preview7-Screens.zip vocals.png export.png multitrack.png range.png live.png recording.png recording-mix.png
           node ../ci/seal.cjs packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

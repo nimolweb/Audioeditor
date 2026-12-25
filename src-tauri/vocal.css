@@ -1,0 +1,82 @@
+/* Dedicated vocal workspace in both Wavecut themes */
+#mt button.vsLaunch,header button.vsLaunch{color:#85edde;background:#1d383d;border:1px solid #326567;flex:none;gap:6px;font-weight:600;font-size:13px;padding:5px 10px}
+#mt button.vsLaunch:hover,header button.vsLaunch:hover{background:#244a4d;border-color:#63d5c8}
+#mt .vsLaunch svg.vsMark,header .vsLaunch svg.vsMark{width:19px;height:19px;stroke-width:1.7}
+#modal.vs{--green:#53dec8;--border:#313c45;--pad:#222b34;--inner:#111a21;--muted:#a0afbc;
+  background:#1b232c;color:#edf5fa;padding:0;max-height:96vh;width:min(854px,96vw);border:1px solid #44515e;
+  font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:auto;border-radius:14px;box-shadow:0 26px 85px #0009}
+.classic #modal.vs{--pad:#2c3540;--border:#3b4651;--inner:#182028;background:#252d36}
+#modal.vs h2{font-size:17px;margin:0;letter-spacing:-.35px;gap:9px;padding:12px 20px 12px 17px;border-bottom:1px solid var(--border);background:var(--pad)}
+#modal.vs h2 .vsMark{width:27px;height:27px}
+#vsBadge,.vsCap,#vsReadout{font:600 10px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:1.15px}
+#vsBadge{font-size:10px;letter-spacing:1px;color:var(--green);background:#248e8024;border:1px solid #34817680;border-radius:4px;padding:2px 6px}
+#modal.vs small,#vsTarget,#vsTime,#vsPeak,.vsCap{color:var(--muted);font-size:12px;font-weight:400;letter-spacing:0}
+#modal.vs .vsCap{font-size:10px;font-weight:650;letter-spacing:1px}
+#modal.vs button{font-size:12px;min-height:31px;border-width:1px;padding:5px 10px;gap:6px;font-weight:550;border-radius:6px;color:#dce7ee;border-color:#475461}
+#modal.vs button:hover:enabled{background:#ffffff0e;color:white;border-color:#758592}
+#modal.vs :focus-visible{outline:2px solid var(--green);outline-offset:1px}
+#modal.vs button svg{width:15px;height:15px;flex-shrink:0;stroke-width:1.85}
+#modal.vs h2 button{color:var(--muted);border:none;padding:6px}
+#modal.vs #vsTarget{margin-right:8px;max-width:51%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#modal.vs input,#modal.vs select{border:1px solid #414e5c;background-color:var(--inner);border-radius:5px;min-height:30px;font-size:12px;padding:4px 7px;color:#e1edf3}
+#modal.vs select{width:100%}
+#modal.vs label{margin:0;font-size:12px;gap:6px;justify-content:flex-start;cursor:pointer}
+#modal.vs input[type=checkbox]{margin:0;width:14px;height:14px;min-height:14px;accent-color:var(--green)}
+.vsGrid{display:grid;grid-template-columns:208px minmax(0,1fr)}
+.vsLibrary{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0;padding:16px 11px 9px;background:#080f172d;border-right:1px solid var(--border)}
+.vsLibrary .vsCap{display:flex;justify-content:space-between;align-items:center;padding:0 4px}
+#vsCount{color:var(--green);font-variant-numeric:tabular-nums}
+#vsList{overflow:auto;flex:1 0 0;min-height:0;scrollbar-width:thin;scrollbar-color:#465361 transparent;padding-right:3px;color:var(--muted)}
+#modal.vs #vsList button{width:100%;min-height:33px;justify-content:flex-start;gap:10px;font-weight:500;background:transparent;border:1px solid transparent;color:#c4d0dc;padding:6px 7px;margin:0 0 2px}
+#modal.vs #vsList button:hover{background:#ffffff0a}
+#modal.vs #vsList button[aria-pressed=true]{border-color:#32958b60;background:#2dc6b41a;color:#7befdb;font-weight:650}
+#vsList button>span:first-child{opacity:.67;font:11px ui-monospace,monospace}
+#vsList button>span+span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#vsList button>svg{margin-left:auto;color:var(--green)}
+.vsPane{padding:14px 19px 10px;min-width:0}
+.vsLine{display:flex;gap:8px;align-items:center}
+.vsName{min-height:42px;margin-bottom:10px}
+.vsName>div:first-child{min-width:0}
+#vsName{display:block;font-size:18px;line-height:22px;letter-spacing:-.4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vsDetail{margin-top:2px}
+#vsForm{padding:0 0 9px}
+#vsForm input{flex:1;min-width:60px}
+#modal.vs #vsReset{border-color:transparent;padding:6px}
+.vsDisplay{border:1px solid #48576880;background:linear-gradient(165deg,#101c23,#10161e);border-radius:8px;overflow:hidden}
+.vsDisplay .vsLine{padding:6px 11px 2px}
+#vsReadout{font-size:9px;letter-spacing:.8px;color:#73d7c8}
+#vsBar{width:22%;height:5px;background:#35414b;border-radius:3px;overflow:hidden}
+#vsMeter{height:100%;width:0;background:linear-gradient(90deg,#14aa99,#72f5cc)}
+#modal.vs #vsPeak,#modal.vs #vsTime{font:11px ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+#modal.vs #vsPeak{min-width:52px;text-align:right}
+#vsCanvas{display:block;width:100%;height:94px}
+.vsTabs,.vsAB{gap:2px;background:var(--inner);padding:3px;border-radius:7px}
+.vsTabs{margin:12px 0 6px}
+#modal.vs .vsTabs button,#modal.vs .vsAB button{color:var(--muted);flex:1;min-height:27px;padding:4px 9px;border:1px solid transparent}
+#modal.vs button[aria-pressed=true]{color:#88efde;background:#1d4547;border-color:#31706c}
+#modal.vs :is(.vsTabs,.vsAB) button[aria-pressed=true]{color:#8ceedd;background:#224044;border-color:#315a5c}
+.vsParam{display:grid;align-items:center;grid-template-columns:124px minmax(40px,1fr) 63px 25px;gap:10px;min-height:34px}
+#modal.vs .vsParam input[type=range]{min-height:0;width:100%;margin:0;padding:0;height:4px;border:0;cursor:pointer;background:linear-gradient(to right,#42cfb9 var(--pct),#495762 var(--pct))}
+#modal.vs .vsParam input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;background:#b9fff3;border:2px solid #55cdbb;box-shadow:0 1px 3px #1118}
+#modal.vs .vsParam input[type=range]::-moz-range-thumb{width:10px;height:10px;background:#b9fff3;border:2px solid #55cdbb}
+#modal.vs .vsParam input[type=number]{width:100%;font-variant-numeric:tabular-nums;min-height:25px;padding:3px 5px;text-align:center;border-color:var(--border);color:#dcefed;-moz-appearance:textfield}
+.vsParam input::-webkit-inner-spin-button{appearance:none}
+.vsParam>span{color:var(--muted);font-size:11px}
+.vsSub{min-height:32px;margin-top:6px}
+#modal.vs .vsSub small{font-size:11.5px}
+#modal.vs #vsFit{border:none;padding:4px 6px;min-height:25px;color:#73e4cf}
+.vsFoot,#vsRecorder{border-top:1px solid var(--border);padding:12px 17px;background:var(--pad)}
+.vsFoot,#vsRecorder .vsLine{flex-wrap:wrap}
+#modal.vs #vsListen{width:95px;border-color:#34887e;background:#183c3e;color:#81ebda}
+#modal.vs #vsListen:hover{background:#225050}
+#modal.vs .vsPrimary{background:var(--green);color:#0d302f;border-color:transparent;padding:6px 15px}
+#modal.vs .vsPrimary:hover{background:#88f5de;color:#0c2322}
+.vsRed i{width:9px;height:9px;border-radius:50%;background:#ff7383}
+#modal.vs #vsStart{color:#ffadba;border-color:#915360}
+#modal.vs #vsDevice{width:min(230px,100%)}
+#vsRecorder label{margin-inline:4px!important}
+#vsRecInfo{margin-top:7px}
+#modal.vs #dialogError{margin:0;padding:6px 16px 10px}
+@media(max-width:1240px){header .vsLaunch span,#mt .vsLaunch span{display:none}header button.vsLaunch,#mt button.vsLaunch{padding-inline:7px}}
+@media(max-height:690px){#vsCanvas{height:70px}.vsParam{min-height:30px}.vsPane{padding-block:9px}.vsFoot{padding-block:9px}}
+@media(max-width:735px){.vsGrid{grid-template-columns:1fr}.vsLibrary{padding:10px 12px 5px;gap:6px;border-right:0}.vsLibrary .vsCap{display:none}#vsList{display:flex;flex:0 0 38px;overflow-x:auto}#modal.vs #vsList button{width:auto;flex:none}#modal.vs .vsTabs button svg{display:none}.vsPane{padding:7px 12px}.vsParam{grid-template-columns:110px minmax(35px,1fr) 49px 20px;gap:6px}.vsFoot{padding-inline:10px}.vsFoot .grow{display:none}#vsTime,#vsDetail,#vsTarget{display:none!important}#modal.vs button{padding-inline:7px}#modal.vs .vsTabs button{padding-inline:3px;font-size:11px}#vsName{font-size:16px}}

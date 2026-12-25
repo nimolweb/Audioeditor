@@ -39,7 +39,7 @@ jobs:
         run: |
           cd src-tauri
           python3 prepare.py
-          node --test ../tests/platform-adapter.test.cjs desktop.test.cjs capture.test.cjs
+          node --test ../tests/vocal.test.cjs ../tests/platform-adapter.test.cjs desktop.test.cjs capture.test.cjs
           python3 restore.py --release
       - name: Compile optimized application without the test harness
         run: cargo build --release --locked --manifest-path src-tauri/Cargo.toml

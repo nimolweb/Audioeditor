@@ -26,7 +26,7 @@ async function verify(browserName){
     const context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:800}});
     const page=await context.newPage();
     page.setDefaultTimeout(12000);
-    watchdog=setTimeout(()=>{console.error('TIMEOUT',browserName);browser.close();},95000);
+    watchdog=setTimeout(()=>{console.error('TIMEOUT',browserName);browser.close();},135000);
     watchdog.unref();
     console.log('BEGIN',browserName,browser.version());
     page.on('console',m=>{if(m.type()==='error'||m.text().startsWith('encoded'))console.log(browserName,'console',m.text().slice(0,220));});
@@ -44,6 +44,7 @@ async function verify(browserName){
         await drawWave();
       }
     });
+    await require('./vocal.test.cjs')(context,page.url(),browserName);
     if(full)errors.push(...await require('./parity.cjs')(page));
     await page.evaluate(async()=>{
       start=cursor=120000;end=216000;

@@ -41,3 +41,11 @@ At 48 kHz, new M4A exports use a sample-accurate movie clock. Wavecut removes an
 Press R and allow microphone access. Watch the two channels and the red playhead as you record. The main waveform follows the latest audio after 27 seconds and the overview shows the full take. Stop inserts the recording at the cursor or replaces the selected range. The × button discards the take.
 
 In Multitrack, Record opens a temporary lane at the playhead. Stop keeps it as a new track and Discard leaves the project unchanged. Undo removes a saved take from the timeline. Save your work before closing.
+
+## Vocal Studio
+
+For a song, load the backing in Multitrack and put the playhead where the vocal should begin. Open **Vocal Studio → Record**, choose your input and select **Start take**. If the browser hides device names until you allow access, first select the Samson Q2U as your system input. Use headphones for **Play tracks**. Turn on **Monitor** only if you need software monitoring. If you already hear your microphone directly, leave Monitor off to avoid hearing it twice. Software monitoring can have device-dependent latency. After stopping, check the timing and move the new clip by its title if needed. Recording saves a dry take to a new lane in Multitrack or appends it in Single track.
+
+Select your vocal track or highlight a phrase. Try **Radio Pop**, **Worship Lead**, **Classical** or **Podcast**. **Set input** estimates gain using up to 12 seconds from the preview start. Pick a strong phrase for this step. Adjust **Tone**, **Dynamics** and **Space & level** during preview. Compare **Original** and **Processed**. **In mix** adds the other audible tracks. Save your settings with **Save preset** on this device.
+
+**Apply** renders the selected audio and **Undo** restores it. In Multitrack, each clip retains its length and position. Delay and reverb end at clip or selection boundaries. A looped preview or overlapping clips can sound different around those edges. Keep a separate dry project before exporting. These 20 starting points can shape a voice recorded on a Q2U or another mic. They cannot repair a clipped take or remove room reflections.
