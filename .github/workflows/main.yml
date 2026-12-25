@@ -15,10 +15,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Get the Preview 7 browser tests and reference data
+      - name: Get the Preview 8 browser tests and reference data
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: 358e42efc96b2127642207da3e39e5d7f079e78a
+          ref: 35c4959ef5a6b15bec2d9d52f0df92d86c52045f
           path: reference
           persist-credentials: false
       - name: Serve the checked-in application at its project path
@@ -120,11 +120,20 @@ jobs:
               assert.equal(await page.locator('#vsList button').count(),20);
               await page.click('#vsListen');
               await page.waitForFunction(()=>$('#vsPeak').textContent.includes('.'));
+              assert.equal(await page.locator('#vmModel option').count(),8);
+              await page.selectOption('#vmModel','251');
+              await page.click('#vmMix');
+              await page.waitForSelector('#vmManual',{state:'visible'});
+              await page.click('#vmOn');
+              assert.ok(await page.isDisabled('#vsApply'));
+              await page.click('#vmOn');
+              await page.click('#vmMix');
+              assert.equal(await page.inputValue('#vmModel'),'251');
               await page.click('#vsDry');
               await page.click('#vsWet');
               await page.click('#vsApply');
               await page.waitForFunction(()=>!busy&&!$('#modal').open);
-              console.log('PASS public Vocal Studio, 20 presets, playback, comparison and applied edit');
+              console.log('PASS public Vocal Studio, 7 mic models, independent switches, 20 presets, playback, comparison and applied edit');
               assert.deepEqual(errors,[]);
               console.log('PASS public multitrack recording and stop');
             }finally{await browser.close();}

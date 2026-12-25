@@ -209,7 +209,7 @@ const WavecutWeb=(()=>{
     switch(m.op){
       case 'ready':return false;
       case 'state':dirty=m.data==='dirty';document.title=(dirty?'* ':'')+(m.name||'Wavecut')+' · Wavecut Web';return;
-      case 'updateInfo':return {version:'Web 1.3.0 preview 7'};
+      case 'updateInfo':return {version:'Web 1.3.0 preview 8'};
       case 'release':
         const keep=new Set(m.keep);
         for(const [key,a] of clips)if(!keep.has(key)){if(a.blob)a.dispose?.();else used-=a.byteLength;clips.delete(key);}

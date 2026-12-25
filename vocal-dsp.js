@@ -105,6 +105,110 @@ const VocalDSP=(()=>{
     }
   }
   const release=1-Math.exp(-1/(rate*.115)),recover=1-Math.exp(-1/(rate*.085)),ceiling=db(-1.2);
+  // Tonal interpretations for a Q2U source. These are original curves, not
+  // factory measurements. All models share band centres for smooth morphing.
+  const profiles=[
+    // id, name, character, bell gains (135, 380, 1650, 3950 Hz), 9.6 kHz shelf, tube, de-ess
+    ['sm7b','Shure SM7B','Close, smooth and focused',1.4,.2,.8,-1.1,-2.2,14,31],
+    ['u47','Neumann U47','Full lows and a forward midrange',2.1,-1.0,1.7,.3,.5,52,19],
+    ['c12','AKG C12','Open highs and a lighter low end',-.9,-1.3,-.6,1.3,3.9,22,36],
+    ['251','Telefunken ELA M 251','Silky highs with a full, clear centre',1.1,-1.5,.5,.8,3.1,38,34],
+    ['c414','AKG C414','Clean and articulate with extra presence',-.4,-.8,.4,1.9,1.8,4,23],
+    ['u67','Neumann U67','Warm mids and softened edges',1.2,.5,.9,-1.7,-.6,47,43],
+    ['u87','Neumann U87','Balanced body and detailed mids',.6,-1.2,1.2,1.0,1.6,16,26]
+  ].map(([id,name,detail,low,mid,voice,high,shelf,warmth,ess])=>({id,name,detail,low,mid,voice,high,shelf,warmth,ess}));
+  const micFields={
+    body:['Low richness',-3,3,.5,'dB'],clarity:['Clarity',-3,3,.5,'dB'],air:['Air',-3,3,.5,'dB'],
+    warmth:['Tube warmth',0,100,1,'%'],ess:['Sibilance control',0,100,1,'%']
+  };
+  function model(id='u87'){
+    const item=profiles.find(x=>x.id===id);
+    if(!item)throw Error('Unknown microphone profile.');
+    return {id,enabled:true,amount:100,match:true,body:0,clarity:0,air:0,warmth:item.warmth,ess:item.ess};
+  }
+  function validateModel(raw){
+    if(raw===undefined)return {...model(),enabled:false};
+    if(!profiles.some(x=>x.id===raw?.id)||typeof raw.enabled!=='boolean'||typeof raw.match!=='boolean')
+      throw Error('Invalid microphone profile.');
+    const result={id:raw.id,enabled:raw.enabled,match:raw.match};
+    for(const [k,[,lo,hi]] of Object.entries({...micFields,amount:['Intensity',0,100]})){
+      if(!Number.isFinite(raw[k])||raw[k]<lo||raw[k]>hi)throw Error('Invalid microphone setting: '+k);
+      result[k]=raw[k];
+    }
+    return result;
+  }
+  function modelEQ(m){
+    const b=profiles.find(x=>x.id===m.id);
+    return [coefficients('bell',135,.75,b.low+m.body),coefficients('bell',380,1.0,b.mid),
+      coefficients('bell',1650,1.0,b.voice),coefficients('bell',3950,.88,b.high+m.clarity),
+      coefficients('shelf',9600,1,b.shelf+m.air)];
+  }
+  // Approximate static curve only. The level follower and sibilance control are dynamic.
+  function displayEQ(p){
+    const filters=p.mixEnabled===false?[]:eq(p),m=p.mic;
+    const amount=m?.enabled?m.amount*.01:0,shape=amount?modelEQ(m):[];
+    const points=filters.length?[p.cut,160,360,3200,10000]:amount?[135,380,1650,3950,9600]:[];
+    return {points,at:hz=>response(filters,hz)+amount*response(shape,hz)};
+  }
+  const approach=(a,b,f)=>Math.abs(b-a)<1e-8?b:a+f*(b-a);
+  class MicChannel{
+    constructor(shape){
+      this.bands=shape.map(c=>new Biquad(c.slice()));
+      this.high=new Biquad(coefficients('highpass',6100,.7071));
+    }
+    tone(x){for(let i=0;i<5;i++)x=this.bands[i].tick(x);return x;}
+  }
+  class MicStage{
+    constructor(m){
+      const shape=modelEQ(m);
+      this.L=new MicChannel(shape);this.R=new MicChannel(shape);
+      this.hf=this.env=this.dryPower=this.wetPower=0;
+      this.gain=this.guard=1;
+      this.set(m,true);
+    }
+    set(m,initial=false){
+      this.shape=modelEQ(m);this.settings=m;
+      this.depth=m.enabled?m.amount/100:0;
+      if(initial){this.wet=this.depth;this.sat=m.warmth*.01;this.ess=m.ess*.01;}
+    }
+    smooth(){
+      const m=this.settings;
+      this.wet=approach(this.wet,this.depth,.18);
+      this.sat=approach(this.sat,m.warmth*.01,.075);
+      this.ess=approach(this.ess,m.ess*.01,.075);
+      for(let j=0;j<5;j++){
+        const b=this.L.bands[j].c;
+        for(let k=0;k<5;k++)b[k]=approach(b[k],this.shape[j][k],.07);
+        this.R.bands[j].c=b;
+      }
+      // One bounded stereo correction for both channels. Freeze in silence.
+      if(!m.match)this.gain=approach(this.gain,1,.05);
+      else if(this.dryPower>1e-7&&this.wetPower>1e-7)
+        this.gain=approach(this.gain,clamp(Math.sqrt(this.dryPower/this.wetPower),.63,1.585),.004);
+    }
+    tick(x,y){
+      if(!this.wet){this.l=x;this.r=y;return;}
+      let l=this.L.tone(x),r=this.R.tone(y);
+      const hl=this.L.high.tick(l),hr=this.R.high.tick(r);
+      const hf=Math.max(Math.abs(hl),Math.abs(hr)),level=Math.max(Math.abs(l),Math.abs(r));
+      this.hf+=(hf-this.hf)*(hf>this.hf ? .026 : .001);
+      this.env+=(level-this.env)*(level>this.env ? .012 : .0007);
+      const soften=this.ess*clamp((this.hf-.008)/(this.env+.02)*1.55,0,.88);
+      l-=soften*hl;r-=soften*hr;
+      // Soft saturation retains unity slope through the zero crossing.
+      const drive=3.6*this.sat;
+      l/=Math.sqrt(1+drive*l*l);r/=Math.sqrt(1+drive*r*r);
+      this.dryPower+=(x*x+y*y-this.dryPower)*.00006;
+      this.wetPower+=(l*l+r*r-this.wetPower)*.00006;
+      this.l=x+(l*this.gain-x)*this.wet;
+      this.r=y+(r*this.gain-y)*this.wet;
+    }
+    protect(){
+      const peak=Math.max(Math.abs(this.l),Math.abs(this.r));
+      this.guard=Math.min(1/Math.max(1,peak),this.guard+(1-this.guard)*recover);
+      return 1+(this.guard-1)*Math.min(1,10*this.wet);
+    }
+  }
   class Chain{
     constructor(p){
       validate(p);
@@ -114,6 +218,11 @@ const VocalDSP=(()=>{
     }
     set(raw,first=false){
       const p=this.p=validate(raw);
+      const m=validateModel(raw.mic);
+      if(first)this.mic=new MicStage(m);
+      else this.mic.set(m);
+      this.mixTarget=raw.mixEnabled===false?0:1;
+      if(first)this.mixDepth=this.mixTarget;
       this.next=eq(p);this.room.change(p.decay);
       this.amount=1-1/p.ratio;this.makeup=db(Math.min(6,Math.max(0,-16-p.threshold)*this.amount*.65));
       this.attack=1-Math.exp(-1/(rate*.001*p.attack));
@@ -122,6 +231,8 @@ const VocalDSP=(()=>{
       if(first){this.mix=this.target.slice();this.delay=this.newDelay;}
     }
     smooth(){
+      this.mixDepth=approach(this.mixDepth,this.mixTarget,.18);
+      if(this.mic.wet||this.mic.depth)this.mic.smooth();
       for(let j=0;j<7;j++)this.mix[j]+=.06*(this.target[j]-this.mix[j]);
       for(let j=0;j<5;j++){
         const b=this.l.filters[j].c;
@@ -136,7 +247,14 @@ const VocalDSP=(()=>{
       for(let j=0;j<n;j++){
         const i=j*stride,k=i+stride-1,t=this.position;
         if((t&31)===0)this.smooth();
-        let l=L.tone(a[i]*m[0]),r=R.tone(b[k]*m[0]);
+        const mic=this.mic;
+        mic.tick(a[i],b[k]);
+        const guard=this.mixDepth===1?1:mic.protect();
+        if(!this.mixDepth&&stride===2){
+          left[i]=mic.l*guard;right[k]=mic.r*guard;
+          this.position=(t+1)%rate;continue;
+        }
+        let l=L.tone(mic.l*m[0]),r=R.tone(mic.r*m[0]);
         const highL=L.high.tick(l),highR=R.high.tick(r);
         const hf=Math.max(Math.abs(highL),Math.abs(highR)),peak=Math.max(Math.abs(l),Math.abs(r));
         this.hiss+=(hf-this.hiss)*(hf>this.hiss ? .035 : .00075);
@@ -162,7 +280,8 @@ const VocalDSP=(()=>{
         r=(r+this.room.r*m[3]+R.echo(t,delay,r,m[5])*m[4])*m[1];
         const gain=ceiling/Math.max(ceiling,Math.abs(l),Math.abs(r));
         this.limiter=Math.min(gain,this.limiter+(1-this.limiter)*recover);
-        left[i]=l*this.limiter;right[k]=r*this.limiter;
+        const dry=(1-this.mixDepth)*guard,wet=this.mixDepth*this.limiter;
+        left[i]=mic.l*dry+l*wet;right[k]=mic.r*dry+r*wet;
         this.position=(t+1)%rate;
       }
     }
@@ -182,7 +301,7 @@ const VocalDSP=(()=>{
     if(peak<.002||loud<.0003)throw Error('Select a phrase with a louder vocal, then try again.');
     return clamp(Math.round(Math.min(-6-gainDb(peak),-18-gainDb(loud))*2)/2,-18,18);
   }
-  return {fields,presets,validate,Chain,eq,response,suggest};
+  return {fields,presets,validate,Chain,eq,response,suggest,profiles,micFields,model,validateModel,displayEQ};
 })();
 if(typeof module!=='undefined')module.exports=VocalDSP;
 if(typeof registerProcessor==='function'){
