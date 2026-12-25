@@ -24,11 +24,16 @@
 <script src="inspect.js" defer></script>
 <script src="record-view.js" defer></script>
 <script src="multitrack.js" defer></script>
+<link rel="stylesheet" href="vocal.css">
+<script src="vocal-dsp.js" defer></script>
+<script src="vocal-audio.js" defer></script>
+<script src="vocal.js" defer></script>
 </head>
 <body class="classic">
 <header>
   <div id="brand"><img src="logo.svg" alt="">Wavecut</div><nav></nav>
   <div class="grow"></div>
+  <button class="vsLaunch" data-act="vocal" title="Vocal Studio" aria-label="Vocal Studio"></button>
   <button id="mtSwitch" title="Open the multitrack editor">Multitrack</button>
   <button id="panelToggle" data-act="panel" title="Show or hide effects and history" aria-label="Toggle effects panel"><i data-i="PanelRight"></i></button>
   <button class="outline" data-act="open" title="Open audio or session (Ctrl+O)"><i data-i="FolderOpen"></i>Open</button>

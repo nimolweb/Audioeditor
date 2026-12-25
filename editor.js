@@ -203,7 +203,7 @@ function closeCapture(rec){
   meterReset();update();drawAnalysis();
 }
 
-async function startRecording(){
+async function startRecording(deviceId){
   if(recording||busy)return;
   stop(false);
   busy=true;
@@ -213,7 +213,7 @@ async function startRecording(){
     await initAudio();
     if(!navigator.mediaDevices?.getUserMedia||!ctx.audioWorklet)
       throw new Error('Microphone recording is unavailable in this browser.');
-    rec.stream=await requestMicrophone();
+    rec.stream=await requestMicrophone(undefined,deviceId);
     const track=rec.stream.getAudioTracks()[0];
     if(!window.recModule){await ctx.audioWorklet.addModule('recorder.js');window.recModule=true;}
     rec.input=ctx.createMediaStreamSource(rec.stream);
@@ -225,7 +225,7 @@ async function startRecording(){
     rec.view=window.openTakeView?.();
     const fail=error=>{
       rec.error??=error;
-      if(!rec.stopping)finishRecording(true).catch(showError);
+      if(!rec.stopping)(rec.vocalFinish?rec.vocalFinish(true):finishRecording(true)).catch(showError);
     };
     rec.node.onprocessorerror=()=>fail(new Error('Microphone processing stopped.'));
     rec.node.port.onmessage=({data})=>{
@@ -243,7 +243,7 @@ async function startRecording(){
     rec.splitter=ctx.createChannelSplitter(2);rec.input.connect(rec.splitter);
     meters.forEach((m,i)=>rec.splitter.connect(m,i));
     track.onended=async()=>{
-      if(recording===rec&&!rec.stopping)await finishRecording(false).then(()=>{
+      if(recording===rec&&!rec.stopping)await (rec.vocalFinish?rec.vocalFinish(false):finishRecording(false)).then(()=>{
         if(typeof notice==='function')notice('Microphone disconnected. Review the captured audio before continuing.');
       }).catch(showError);
     };
@@ -289,12 +289,13 @@ async function finishRecording(discard){
   catch(error){await rpc('recCancel');throw error;}
   if(window.Multi?.active)return Multi.addRecording(clip);
   if(!docName)docName='Recording.wav';
+  if(rec.vocalFinish)return replace('Dry vocal',lengthFrames,lengthFrames,[clip],true);
   replace('Record',selected()?start:cursor,selected()?end:cursor,[clip]);
 }
 
 // Permission prompts can remain unanswered after the user leaves the editor.
 // A grant arriving after cancellation must release the device immediately.
-async function requestMicrophone(signal) {
+async function requestMicrophone(signal,deviceId) {
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Microphone unavailable. Use the desktop app or a secure browser window.');
   let finished=false,timer,cancel;
   const limit=new Promise((_,reject)=>{
@@ -304,7 +305,7 @@ async function requestMicrophone(signal) {
   });
   try{
     const device=navigator.mediaDevices.getUserMedia({audio:{
-      echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:{ideal:2}
+      ...(deviceId?{deviceId:{exact:deviceId}}:{}),echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:{ideal:2}
     }}).then(stream=>{
       if(finished||signal?.aborted){
         for(const track of stream.getTracks())track.stop();

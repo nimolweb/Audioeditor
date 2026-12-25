@@ -47,7 +47,7 @@ function confirmDiscard(){
 }
 function paintRange(el){el.style.setProperty('--pct',100*(+el.value-(+el.min||0))/(+el.max-(+el.min||0))+'%');}
 function allowed(a){
-  if(a==='multitrack')return !recording;
+  if(a==='multitrack'||a==='vocal')return !recording;
   if(a==='url'||a==='updates')return false;
   if(recording)return ['stop','record','finish','cancelRec','volume'].includes(a);
   if(['classic','modern','localOpen','localDelete'].includes(a))return true;
@@ -134,7 +134,7 @@ function positionDialog(){
   $('#apply').onclick=()=>{try{seek(parseTime(t.value),true);d.close();}catch(e){showError(e);}};
 }
 async function act(a,file){
-  if(a==='cancel'){window.Multi?.cancel();native.postMessage({op:'cancel'});return;}
+  if(a==='cancel'){window.VocalStudio?.cancel();window.Multi?.cancel();native.postMessage({op:'cancel'});return;}
   if(busy)return;
   if(recording&&['record','stop','finish'].includes(a))return finishRecording(false);
   if(recording&&a==='cancelRec')return finishRecording(true);
@@ -159,6 +159,7 @@ async function act(a,file){
       return;
     }
     case 'append':case 'insert':return openFile('open',null,a);
+    case 'vocal':return VocalStudio.open();
     case 'multitrack':return Multi.enter();
     case 'export':stop(false);return exportAudio();
     case 'save':return saveSession();

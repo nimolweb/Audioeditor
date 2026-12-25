@@ -8,7 +8,7 @@ window.Multi=(()=>{
   el.innerHTML='<div class="mtHead"><div class="mtBrand"><img alt="">Wavecut</div>'+
     '<div class="mtMode">'+button('leave','','Single track')+'<strong>Multitrack</strong></div>'+
     '<span id="mtTitle"></span><div class="grow"></div>'+icon('theme','SlidersHorizontal','Switch theme')+
-    button('open','FolderOpen','Add audio','Add tracks or open a project')+button('save','','Save project')+
+    button('vocal','','','Vocal Studio','vsLaunch')+button('open','FolderOpen','Add audio','Add tracks or open a project')+button('save','','Save project')+
     button('export','Download','Export mix','Export the audible mix','primary')+'</div>'+
     '<div class="mtBar">'+icon('home','SkipBack','Go to start')+icon('play','Play','Play or pause (Space)')+icon('stop','Square','Stop')+
     button('record','','<span class="rec"></span>','Record a new track (R)','mtIcon')+
@@ -559,6 +559,7 @@ window.Multi=(()=>{
     if(id==='theme'){applyTheme(!classicView());return draw();}
     if(id==='open')return importFiles();
     if(id==='save')return saveMix();
+    if(id==='vocal')return VocalStudio.open();
     if(id==='export')return exportDialog();
     if(id==='record'){
       if(tracks.length>=64)throw Error('Remove a track before recording.');
@@ -620,7 +621,28 @@ window.Multi=(()=>{
     }
   },true);
   $('#mtSwitch').onclick=()=>enter();
-  return {enter,leave,takeView,retain,isProject,openProject,importFiles,action,exportMix,
+  function vocalTarget(){
+    pause();
+    const i=ti,t=tracks[i],range=activeRange();
+    const bed=(rows,at,length)=>({length,read:async(a,b)=>(await WaveMix.render(rows,at+a,at+b,read,segment)).pcm});
+    const base={recordAt:pos,canRecord:tracks.length<64,
+      recordBed:duration()>pos?bed(tracks,pos,duration()-pos):null};
+    if(!t?.clips.length)return base;
+    const a=range?.a??Math.min(...t.clips.map(c=>c.at)),b=range?.b??WaveMix.extent([t]);
+    const before=Regions.copy(t.clips,a,b);
+    if(!before.clips.length)return base;
+    const others=tracks.filter((row,index)=>index!==i&&row.clips.length);
+    return {...base,scope:range?'Selection':'Track',name:t.name,voice:LiveEffects.lane(before),
+      groups:before.clips.map(c=>c.parts),from:a,offset:pos>=a&&pos<b?pos-a:0,
+      levels:WaveMix.gains({...t,mute:false},false),
+      bed:others.length?bed(others,a,b-a):null,
+      commit:results=>{
+        const clips=before.clips.map((c,j)=>({...c,parts:[results[j]]}));
+        edit(next=>{next[i].clips=Regions.splice(t.clips,a,b,{...before,clips});ti=i;ci=-1;});
+        if(range){pos=a;setRange(a,b);actions();}
+      }};
+  }
+  return {enter,leave,takeView,retain,isProject,openProject,importFiles,action,exportMix,vocalTarget,
     previewMeter:()=>analysis.live(null,true),refreshMeter:analysis.refresh,
     get active(){return !el.hidden;},get dirty(){return dirty();},
     cancel(){aborted=true;},addRecording(part){add([{name:'Recording',part,at:pos}]);}};

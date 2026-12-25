@@ -15,10 +15,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Get the Preview 6 browser tests and reference data
+      - name: Get the Preview 7 browser tests and reference data
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: 7e86e9a841b14cb1865e16c6c4d9890cb77a2548
+          ref: 358e42efc96b2127642207da3e39e5d7f079e78a
           path: reference
           persist-credentials: false
       - name: Serve the checked-in application at its project path
@@ -116,6 +116,15 @@ jobs:
               await page.waitForFunction(()=>recording?.frames>48000&&$('.mtTake canvas')?.width>100);
               await page.locator('.mtTake [data-m=stop]').click();
               await page.waitForFunction(()=>!recording&&!busy&&!$('.mtTake')&&$$('#mtRows .mtClip').length===2);
+              await page.locator('#mt [data-m=vocal]').click();
+              assert.equal(await page.locator('#vsList button').count(),20);
+              await page.click('#vsListen');
+              await page.waitForFunction(()=>$('#vsPeak').textContent.includes('.'));
+              await page.click('#vsDry');
+              await page.click('#vsWet');
+              await page.click('#vsApply');
+              await page.waitForFunction(()=>!busy&&!$('#modal').open);
+              console.log('PASS public Vocal Studio, 20 presets, playback, comparison and applied edit');
               assert.deepEqual(errors,[]);
               console.log('PASS public multitrack recording and stop');
             }finally{await browser.close();}
